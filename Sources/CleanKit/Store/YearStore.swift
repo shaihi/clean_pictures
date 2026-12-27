@@ -48,6 +48,17 @@ public struct YearStore: Sendable {
         try locked { try save(marks: try change(try marks())) }
     }
 
+    /// Taken by a filter for as long as it holds on to the result. Nil when another one has it.
+    func filterLock() throws -> FileHandle? {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let descriptor = open(file(".filter-\(period).lock").path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
+        guard descriptor >= 0 else { throw CocoaError(.fileWriteUnknown) }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        if flock(descriptor, LOCK_EX | LOCK_NB) == 0 { return handle }
+        guard errno == EWOULDBLOCK else { throw CocoaError(.fileLocking) }
+        return nil
+    }
+
     private var pendingName: String { period.month.map { String(format: "pending-%02d.json", $0) } ?? "pending.json" }
     public func pendingBatch() throws -> [Int]? { try load(pendingName) }
     public func save(pendingBatch: [Int]) throws { try write(pendingBatch, pendingName) }

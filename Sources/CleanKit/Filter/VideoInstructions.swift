@@ -3,13 +3,15 @@ import Foundation
 /// How to judge videos. The tile on the contact sheet squeezes four frames into the space of one photo, too small
 /// to see who is in them, so every video to judge comes with the file that shows its frames larger.
 enum VideoInstructions {
-    static func text(for items: [Item], store: YearStore) -> String {
-        let videos = items.filter { $0.kind == .video && BatchPlanner.needsJudging($0) }
+    static func videos(in items: [Item]) -> [Item] { items.filter { $0.kind == .video && BatchPlanner.needsJudging($0) } }
+
+    static func text(for items: [Item], picture: (Item) -> String) -> String {
+        let videos = videos(in: items)
         guard !videos.isEmpty else { return "" }
-        return ([rules] + videos.map { "video \($0.id): \(picture(of: $0, store: store).path)" }).joined(separator: "\n")
+        return ([rules] + videos.map { "video \($0.id): \(picture($0))" }).joined(separator: "\n")
     }
 
-    private static func picture(of item: Item, store: YearStore) -> URL {
+    static func picture(of item: Item, store: YearStore) -> URL {
         let frames = store.framesSheet(item.id)
         return FileManager.default.fileExists(atPath: frames.path) ? frames : store.preview(item.id)
     }

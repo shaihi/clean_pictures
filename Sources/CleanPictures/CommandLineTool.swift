@@ -10,7 +10,9 @@ struct CommandLineTool {
       status            where every year stands
       status <year>     where every month of it stands
       scan <period>     save previews and group similar shots (through the app)
-      filter <period>   open Terminal with the Opus session that marks the period
+      filter <period> [assistant]   open Terminal with the session that marks the period
+                        (assistant: claude, codex or gemini; claude when left out)
+      judge <period> <assistant>   what Terminal runs for codex and gemini
       next <period>     show the next batch to judge
       mark <period> <json>   record the marks of that batch and show the next one
       delete <period>   delete the approved list (through the app; macOS asks first)
@@ -21,6 +23,8 @@ struct CommandLineTool {
     /// Runs the command and returns the exit code.
     func run(_ arguments: [String]) async -> Int32 {
         do {
+            setvbuf(stdout, nil, _IOLBF, 0) // Shows the progress at once, also when it is piped.
+            if arguments.first == "judge" { return try await judge(arguments) }
             print(try await output(arguments))
             return 0
         } catch let problem as SubmissionError {
@@ -36,8 +40,8 @@ struct CommandLineTool {
         guard let command = arguments.first else { return Self.usage }
         if command == "progress" { return progress() }
         if command == "status", arguments.count == 1 { return try status() }
-        guard arguments.count == (command == "mark" ? 3 : 2), let period = Period(arguments[1])
-        else { return Self.usage }
+        let counts = ["mark": 3...3, "filter": 2...3][command] ?? 2...2
+        guard counts.contains(arguments.count), let period = Period(arguments[1]) else { return Self.usage }
         let filter = FilterCommands(store: YearStore(dataDirectory: project.data, period: period),
                                     lessons: LessonStore(dataDirectory: project.data))
         switch command {
@@ -46,9 +50,9 @@ struct CommandLineTool {
         case "mark": return try filter.mark(Data(arguments[2].utf8)) + "\n\n" + filter.next()
         case "filter":
             guard try filter.isScanned() else { throw FilterError.notScanned(period) }
-            guard let program = await ClaudeCode().find() else { throw ClaudeError.missing }
-            guard await ClaudeCode().status() == .ready else { throw ClaudeError.notSignedIn }
-            try FilterSession(project: project, period: period, program: program).open()
+            guard let assistant = arguments.count == 3 ? Assistant(rawValue: arguments[2]) : .standard else { return Self.usage }
+            let program = try await readyProgram(of: assistant)
+            try FilterSession(project: project, period: period, assistant: assistant, program: program).open()
             return "Opened Terminal for \(period.title)."
         case "scan", "delete":
             if let folder = project.trialFolder {
@@ -58,6 +62,36 @@ struct CommandLineTool {
             return try await AppClient(project: project).send(command, period: period)
         default: return Self.usage
         }
+    }
+
+    private func readyProgram(of assistant: Assistant) async throws -> URL {
+        guard let program = await AssistantProgram(assistant).find() else { throw AssistantError.missing(assistant) }
+        guard await AssistantProgram(assistant).status() == .ready else { throw AssistantError.notSignedIn(assistant) }
+        return program
+    }
+
+    /// Marks the period here, with an assistant that does not run the commands itself. Returns the exit code.
+    private func judge(_ arguments: [String]) async throws -> Int32 {
+        guard arguments.count == 3, let period = Period(arguments[1]),
+              let assistant = Assistant(rawValue: arguments[2]), assistant != .claude
+        else { return fail(Self.usage) }
+        _ = try await readyProgram(of: assistant)
+        let filter = BatchFilter(program: AssistantProgram(assistant),
+                                 store: YearStore(dataDirectory: project.data, period: period),
+                                 lessons: LessonStore(dataDirectory: project.data)) { print($0) }
+        let work = Task { await filter.run() }
+        // Closing the window must end the program of the assistant too.
+        let signals = [SIGINT, SIGHUP, SIGTERM].map { number in
+            signal(number) { _ in } // Not ignored, because the program would inherit that.
+            let source = DispatchSource.makeSignalSource(signal: number, queue: .global())
+            source.setEventHandler { work.cancel() }
+            source.resume()
+            return source
+        }
+        defer { signals.forEach { $0.cancel() } }
+        let end = await work.value
+        print(end.text)
+        return end.isFinished ? 0 : 1
     }
 
     /// Follows a filter session that is piped in.

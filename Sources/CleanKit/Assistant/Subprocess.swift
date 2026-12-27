@@ -16,6 +16,10 @@ struct Subprocess: Sendable {
     var limit: TimeInterval
     /// Whether reading input waits, instead of finding that there is none. Some programs stop at once without any.
     var keepsInputOpen = true
+    /// Text to read, after which the input ends.
+    var input: String?
+    /// Where the program runs. A new empty folder when nothing is given.
+    var directory: URL?
 
     /// Cancelling the task ends the program and everything it started.
     func run() async throws -> Result {
@@ -30,8 +34,14 @@ struct Subprocess: Sendable {
         process.executableURL = executable
         process.arguments = arguments
         process.environment = environment
-        process.currentDirectoryURL = folder
-        process.standardInput = keepsInputOpen ? Pipe() : FileHandle.nullDevice
+        process.currentDirectoryURL = directory ?? folder
+        if let input {
+            let file = folder.appendingPathComponent("input")
+            try Data(input.utf8).write(to: file)
+            process.standardInput = try FileHandle(forReadingFrom: file)
+        } else {
+            process.standardInput = keepsInputOpen ? Pipe() : FileHandle.nullDevice
+        }
         process.standardOutput = try FileHandle(forWritingTo: output)
         process.standardError = try FileHandle(forWritingTo: errors)
         let running = Running(process)

@@ -2,6 +2,12 @@
 
 Versions follow [semantic versioning](https://semver.org).
 
+## 0.12.0 - 2026-12-27
+
+- Choose who suggests what to delete: Claude Opus (as before, and still the default), GPT through Codex, or Gemini through the Antigravity CLI. The menu is at the top right. Each uses your own plan, and the app installs the program and opens the sign-in when needed.
+- GPT and Gemini cannot run commands, change files or open your other files. They get the pictures of one batch and answer, and the app saves the marks.
+- The filter session is no longer saved on your Mac. Claude Code used to keep it for 30 days, with the pictures it had looked at.
+
 ## 0.11.2 - 2026-12-27
 
 - Better suggestions for videos. Claude now opens the frames of every video before judging it, and keeps videos with people in them even when they are short, shaky or filmed from behind.

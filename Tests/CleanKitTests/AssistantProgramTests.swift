@@ -1,8 +1,8 @@
 import XCTest
 @testable import CleanKit
 
-/// Uses small shell scripts in place of Claude Code and its installer.
-final class ClaudeCodeTests: XCTestCase {
+/// Uses small shell scripts in place of the real programs and their installers.
+final class AssistantProgramTests: XCTestCase {
     private var home: URL!
     private var place: URL { home.appendingPathComponent(".local/bin/claude") }
 
@@ -13,8 +13,8 @@ final class ClaudeCodeTests: XCTestCase {
 
     override func tearDownWithError() throws { try? FileManager.default.removeItem(at: home) }
 
-    private func claude(_ extra: [String: String] = [:], others: [String] = [], installer: URL? = nil) -> ClaudeCode {
-        ClaudeCode(environment: ["HOME": home.path, "SHELL": "/bin/bash"].merging(extra) { $1 }, otherPlaces: others,
+    private func claude(_ extra: [String: String] = [:], others: [String] = [], installer: URL? = nil) -> AssistantProgram {
+        AssistantProgram(.claude, environment: ["HOME": home.path, "SHELL": "/bin/bash"].merging(extra) { $1 }, otherPlaces: others,
                    installer: installer ?? home.appendingPathComponent("install.sh"), pause: 0.1)
     }
 
@@ -27,7 +27,7 @@ final class ClaudeCodeTests: XCTestCase {
     private func answer(_ json: String) throws { try write("echo '\(json)'", to: place) }
 
     func testTellsWhatIsMissing() async throws {
-        let cases: [(String, ClaudeCode.Status)] = [
+        let cases: [(String, AssistantProgram.Status)] = [
             (#"{"loggedIn": false, "authMethod": "none"}"#, .signedOut),
             (#"{"loggedIn": true, "authMethod": "claude.ai", "subscriptionType": "max"}"#, .ready),
             (#"{"loggedIn": true, "authMethod": "claude.ai", "subscriptionType": "free"}"#, .noSubscription),
@@ -72,11 +72,11 @@ final class ClaudeCodeTests: XCTestCase {
 
     func testReportsWhyAnInstallationFailed() async throws {
         let installer = home.appendingPathComponent("install.sh")
-        await assertThrows(.download) { try await self.claude().install() }
+        await assertThrows(.download(.claude)) { try await self.claude().install() }
         try Data("<html>Log in to this Wi-Fi</html>".utf8).write(to: installer)
-        await assertThrows(.download) { try await self.claude().install() }
+        await assertThrows(.download(.claude)) { try await self.claude().install() }
         try write("echo Starting; echo 'Disk is full' >&2; exit 1", to: installer)
-        await assertThrows(.install("Disk is full")) { try await self.claude().install() }
+        await assertThrows(.install(.claude, "Disk is full")) { try await self.claude().install() }
     }
 
     /// The real program is not certain to end by itself after the browser has finished.
@@ -142,7 +142,7 @@ final class ClaudeCodeTests: XCTestCase {
         XCTAssertEqual(kill(try XCTUnwrap(child), 0), -1)
     }
 
-    private func assertThrows(_ expected: ClaudeError, _ work: () async throws -> Void) async {
-        do { try await work(); XCTFail("no error") } catch { XCTAssertEqual(error as? ClaudeError, expected) }
+    private func assertThrows(_ expected: AssistantError, _ work: () async throws -> Void) async {
+        do { try await work(); XCTFail("no error") } catch { XCTAssertEqual(error as? AssistantError, expected) }
     }
 }

@@ -1,12 +1,13 @@
 import AppKit
 import CleanKit
 
-/// Opens Terminal with an Opus session that marks one year or month. It asks nothing (`-p`): pressing the button
-/// was the permission. It uses the Claude subscription, unless a key in the environment says otherwise.
+/// Opens Terminal with a session that marks one year or month. It asks nothing: pressing the button was the
+/// permission. It uses the user's own plan, never a key in the environment.
 struct FilterSession {
     let project: Project
     let period: Period
-    /// Claude Code.
+    let assistant: Assistant
+    /// The program of the assistant.
     let program: URL
 
     func open() throws {
@@ -30,29 +31,42 @@ struct FilterSession {
         """
     }
 
-    /// The session may read pictures and run the two filter commands of this period, nothing else.
     var script: String {
         """
         #!/bin/bash
         cd \(quoted(project.root.path)) || exit 1
         export CLEAN_DATA=\(quoted(project.data.path))
-        for name in \(ClaudeCode.billingVariables.joined(separator: " ")); do
+        \(assistant == .claude ? claudeSession : "\(introduction)\nexec ./clean judge \(period) \(assistant.rawValue)")
+
+        """
+    }
+
+    private var introduction: String {
+        """
+        clear
+        echo "\(assistant.title) is marking \(period.title). This can take a while, and nothing is deleted."
+        echo "To stop, close this window. Resume in Clean Pictures continues later."
+        echo
+        """
+    }
+
+    /// Claude runs the filter commands itself. It may read pictures and run the two of this period, nothing else.
+    /// The session is not saved, because it would contain every picture it looked at. The marks are all that is needed.
+    private var claudeSession: String {
+        """
+        for name in \(assistant.billingVariables.joined(separator: " ")); do
           if [ -n "${!name}" ]; then
             echo "$name is set, so this would be billed outside your subscription. Not started."
             exit 1
           fi
         done
-        clear
-        echo "Claude is marking \(period.title). This can take a while, and nothing is deleted."
-        echo "To stop, close this window. Resume in Clean Pictures continues later."
-        echo
+        \(introduction)
         \(quoted(program.path)) -p \(quoted(prompt)) \\
-          --model claude-opus-5-6 --effort high --name \(quoted("Filter \(period)")) \\
+          --model claude-opus-5-6 --effort high --no-session-persistence \\
           --setting-sources project --strict-mcp-config --permission-mode dontAsk \\
           --tools Bash Read \\
           --allowedTools \(quoted("Bash(./clean next \(period))")) \(quoted("Bash(./clean mark \(period) *)")) \\
           --output-format stream-json --verbose < /dev/null | ./clean progress
-
         """
     }
 

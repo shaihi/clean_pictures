@@ -5,7 +5,7 @@ public enum BatchPlanner {
     public static let batchSize = 20
 
     /// Batches of items that still need a mark. Locked items appear only next to similar shots,
-    /// so Opus can use them as keepers.
+    /// so the assistant can use them as keepers.
     public static func batches(items: [Item], judged: Set<Int>, size: Int = batchSize) -> [[Int]] {
         let units = self.units(items: items, judged: judged, size: size)
         return units.reduce(into: [[Int]]()) { batches, unit in

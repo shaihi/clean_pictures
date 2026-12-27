@@ -63,8 +63,10 @@ public struct FilterProgress {
         return line
     }
 
-    private func ending(_ text: String, failed: Bool) -> String {
-        if isDone && !failed { return "\n\(text)\n\nFinished. Go back to Clean Pictures and press Review. You can close this window." }
+    private func ending(_ text: String, failed: Bool) -> String { Self.ending(text, isFinished: isDone && !failed) }
+
+    static func ending(_ text: String, isFinished: Bool) -> String {
+        if isFinished { return "\n\(text)\n\nFinished. Go back to Clean Pictures and press Review. You can close this window." }
         return "\n\(text)\n\nStopped before the end. What was marked is saved: press Resume in Clean Pictures to continue."
     }
 }

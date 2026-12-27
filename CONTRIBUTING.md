@@ -18,7 +18,7 @@ A folder of pictures can stand in for the Photos library. Nothing in it is ever 
 ./build-app.sh
 export CLEAN_TRIAL_FOLDER=~/some-pictures CLEAN_DATA=/tmp/clean-trial
 ./clean scan 2024
-./clean filter 2024
+./clean filter 2024          # or: ./clean filter 2024 codex
 ```
 
 A month works too: `./clean scan 2024-03`.
@@ -30,7 +30,7 @@ A month works too: `./clean scan 2024-03`.
 | `Sources/PhotoCullCore` | groups similar shots and scores them |
 | `Sources/CleanKit` | scan, marks, review page and its local server, deletion |
 | `Sources/CleanPictures` | the app window and the command line |
-| `tools/measure-run.py` | time, tokens and API-equivalent cost of a year or month, for a copy built from source |
+| `tools/measure-run.py` | time, tokens and API-equivalent cost of a year or month marked by Claude, for a copy built from source |
 | `tools/make-icon.swift` | draws the icon |
 
 ## Release

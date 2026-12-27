@@ -1,6 +1,6 @@
 import Foundation
 
-/// The JSON Opus sends for one batch.
+/// The JSON the assistant sends for one batch.
 public struct MarkSubmission: Decodable, Sendable {
     public struct Entry: Decodable, Sendable {
         public let id: Int

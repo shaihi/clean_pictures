@@ -1,19 +1,61 @@
 import Foundation
 
-public enum FilterError: Error, CustomStringConvertible {
+public enum FilterError: Error, Equatable, CustomStringConvertible {
     case notScanned(Period)
     case noPendingBatch
+    case unusableAnswer(String)
+    /// What the assistant said instead of giving marks.
+    case noMarks(String)
+    case noProgress
+    case alreadyFiltering(Period)
     public var description: String {
         switch self {
         case .notScanned(let period): "\(period.title) has not been scanned yet."
         case .noPendingBatch: "No batch is waiting. Run `next` first."
+        case .unusableAnswer(let problem): "The answers for one group of photos could not be used. The last problem: \(problem)"
+        case .noMarks(let answer):
+            "The assistant gave no marks for one group of photos. It said: \(answer)\n"
+                + "If it does not want to judge them, choose another assistant at the top right of Clean Pictures."
+        case .alreadyFiltering(let period): "\(period.title) is already being filtered in another window."
+        case .noProgress: "The same photos came back after they were marked."
         }
     }
 }
 
-/// The two commands the Opus session uses: `next` shows a batch, `mark` records it.
+/// The next thing to do in a period.
+enum FilterStep: Sendable {
+    case batch(Batch)
+    /// Everything is marked. Says how many of each.
+    case done(String)
+}
+
+/// The items to judge together, on one contact sheet.
+struct Batch: Sendable {
+    /// How far the period is.
+    let progress: String
+    let items: [Item]
+    let sheet: URL
+    let lessons: String
+
+    /// What to know for judging it. The pictures can be named by their path or in another way.
+    func text(sheet: String, largerViews: String, video: (Item) -> String, ending: String) -> String {
+        [
+            progress,
+            FilterCommands.rules,
+            lessons,
+            "SHEET (read this image): \(sheet)",
+            "LARGER VIEW of one photo: \(largerViews)",
+            VideoInstructions.text(for: items, picture: video),
+            "ITEMS:",
+            items.map(FilterCommands.describe).joined(separator: "\n"),
+            ending,
+        ].filter { !$0.isEmpty }.joined(separator: "\n\n")
+    }
+}
+
+/// Marks a period in batches: `next` shows a batch, `mark` records it.
 public struct FilterCommands: Sendable {
-    private let store: YearStore
+    let store: YearStore
     private let lessons: LessonStore
 
     public init(store: YearStore, lessons: LessonStore) { self.store = store; self.lessons = lessons }
@@ -25,8 +67,24 @@ public struct FilterCommands: Sendable {
         return try store.scan()?.items.filter { members.contains($0.id) } ?? []
     }
 
-    /// Draws the next contact sheet and describes it, or says that the period is finished.
+    /// The next batch in words for a session that runs these commands, or that the period is finished.
     public func next() throws -> String {
+        // A new name per batch, so a cached image is never mistaken for this one.
+        try? FileManager.default.removeItem(at: store.sheets)
+        switch try step(drawingIn: store.sheets) {
+        case .done(let summary):
+            store.clearPendingBatch()
+            return summary
+        case .batch(let batch):
+            try store.save(pendingBatch: batch.items.map(\.id))
+            return batch.text(sheet: batch.sheet.path, largerViews: "\(store.previews.path)/<id>.jpg",
+                       video: { VideoInstructions.picture(of: $0, store: store).path },
+                       ending: "Then run: ./clean mark \(store.period) '<the JSON on one line>'. It prints the next batch.")
+        }
+    }
+
+    /// Draws the next contact sheet in a folder.
+    func step(drawingIn folder: URL) throws -> FilterStep {
         let scanned = try scannedItems()
         guard !scanned.isEmpty else { throw FilterError.notScanned(store.period) }
         let members = try store.members()
@@ -35,36 +93,32 @@ public struct FilterCommands: Sendable {
         let batches = BatchPlanner.batches(items: scanned, judged: judged)
         let total = scanned.filter(BatchPlanner.needsJudging).count
         guard let batch = batches.first else {
-            store.clearPendingBatch()
-            return "DONE. All \(total) items of \(store.period.title) are marked: \(Self.tally(marks))."
+            return .done("DONE. All \(total) items of \(store.period.title) are marked: \(Self.tally(marks)).")
         }
         let byId = Dictionary(uniqueKeysWithValues: scanned.map { ($0.id, $0) })
         let items = batch.compactMap { byId[$0] }
-        // A new name per batch, so a cached image is never mistaken for this one.
-        let sheet = store.sheets.appendingPathComponent("sheet-\(batch.first!)-\(batch.count).jpg")
-        try? FileManager.default.removeItem(at: store.sheets)
-        try store.prepare()
+        let sheet = folder.appendingPathComponent("sheet-\(batch.first!)-\(batch.count).jpg")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try SheetRenderer.render(items: items, store: store, to: sheet)
-        try store.save(pendingBatch: batch)
 
         let done = judged.intersection(scanned.filter(BatchPlanner.needsJudging).map(\.id)).count
-        return [
-            "\(store.period.title): \(done) of \(total) marked, \(batches.count) \(batches.count == 1 ? "batch" : "batches") left.",
-            Self.rules,
-            LessonStore.summary(try lessons.all()),
-            "SHEET (read this image): \(sheet.path)",
-            "LARGER VIEW of one photo: \(store.previews.path)/<id>.jpg",
-            VideoInstructions.text(for: items, store: store),
-            "ITEMS:",
-            items.map(Self.describe).joined(separator: "\n"),
-            "Then run: ./clean mark \(store.period) '<the JSON on one line>'. It prints the next batch.",
-        ].filter { !$0.isEmpty }.joined(separator: "\n\n")
+        return .batch(Batch(
+            progress: "\(store.period.title): \(done) of \(total) marked, "
+                + "\(batches.count) \(batches.count == 1 ? "batch" : "batches") left.",
+            items: items, sheet: sheet, lessons: LessonStore.summary(try lessons.all())))
     }
 
-    /// Records the marks of the pending batch. Rejects the whole batch when anything is off.
+    /// Records the marks of the pending batch.
     public func mark(_ json: Data) throws -> String {
-        guard let scan = try store.scan() else { throw FilterError.notScanned(store.period) }
         guard let batch = try store.pendingBatch() else { throw FilterError.noPendingBatch }
+        let summary = try mark(json, of: batch)
+        store.clearPendingBatch()
+        return summary
+    }
+
+    /// Records the marks of a batch. Rejects the whole batch when anything is off.
+    func mark(_ json: Data, of batch: [Int]) throws -> String {
+        guard let scan = try store.scan() else { throw FilterError.notScanned(store.period) }
         let submission = try JSON.decoder.decode(MarkSubmission.self, from: json)
         let items = Dictionary(uniqueKeysWithValues: scan.items.map { ($0.id, $0) })
         var marks: [Mark] = []
@@ -78,7 +132,6 @@ public struct FilterCommands: Sendable {
             }
             return existing + marks
         }
-        store.clearPendingBatch()
         return "Saved \(marks.count) marks: \(Self.tally(marks))."
     }
 
@@ -87,7 +140,7 @@ public struct FilterCommands: Sendable {
         return "\(counts[.keep] ?? 0) keep, \(counts[.delete] ?? 0) delete, \(counts[.maybe] ?? 0) maybe"
     }
 
-    private static func describe(_ item: Item) -> String {
+    static func describe(_ item: Item) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Where the app keeps its files and how the Opus session reaches it.
+/// Where the app keeps its files and how a filter session reaches it.
 public enum Installation {
     /// A copy built with `./build-app.sh` keeps its files in the project folder it was built from.
     /// A downloaded copy keeps them in Application Support.

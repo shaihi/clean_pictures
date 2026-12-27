@@ -140,7 +140,7 @@ private struct NextButton: View {
                 Button(status.scanned == 0 ? "Scan" : "Scan new") { Task { await model.scan(status.period) } }
                     .disabled(model.isBusy)
             case .filter:
-                Button(status.marked > 0 ? "Resume" : compact ? "Filter" : "Filter with Opus") {
+                Button(status.marked > 0 ? "Resume" : compact ? "Filter" : "Filter with \(model.assistant.model)") {
                     Task { await model.filter(status.period) }
                 }
                 .buttonStyle(.borderedProminent).disabled(model.isOpeningFilter)
@@ -168,7 +168,7 @@ private struct StepMenu: View {
         Menu {
             Button(status.scanned == 0 ? "Scan" : "Scan Again") { Task { await model.scan(status.period) } }
                 .disabled(model.isBusy)
-            Button(status.marked > 0 && !status.isFiltered ? "Resume Filter" : "Filter with Opus") {
+            Button(status.marked > 0 && !status.isFiltered ? "Resume Filter" : "Filter with \(model.assistant.model)") {
                 Task { await model.filter(status.period) }
             }
             .disabled(status.toMark == 0 || status.isFiltered || model.isOpeningFilter)

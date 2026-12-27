@@ -31,7 +31,7 @@ struct LibraryView: View {
             if let notice = model.notice {
                 Banner(icon: "info.circle.fill", color: .accentColor, text: notice) { model.notice = nil }
             }
-            InstallBanner(setup: model.claude)
+            InstallBanner(setup: model.setup)
             if let job = model.job { JobBanner(job: job) { model.dismissJob() } }
             content
         }
@@ -44,6 +44,7 @@ struct LibraryView: View {
                 .pickerStyle(.segmented).labelsHidden().frame(width: 200)
                 .help("Clean a whole year at once, or one month at a time")
             }
+            ToolbarItem(placement: .primaryAction) { AssistantMenu(model: model, setup: model.setup) }
             ToolbarItem(placement: .primaryAction) {
                 Button { Task { await model.reloadLibrary() } } label: {
                     Label("Reload", systemImage: "arrow.clockwise")
@@ -52,15 +53,15 @@ struct LibraryView: View {
             }
         }
         .sheet(isPresented: Binding { model.waitingForSignIn != nil } set: { if !$0 { model.cancelSignIn() } }) {
-            SignInSheet(setup: model.claude, signIn: { Task { await model.signIn() } }, close: model.cancelSignIn)
+            SignInSheet(setup: model.setup, signIn: { Task { await model.signIn() } }, close: model.cancelSignIn)
         }
         .task { await model.start() }
-        .task { await model.claude.check() }
+        .task { await model.setup.check() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            Task { await model.claude.check() }
+            Task { await model.setup.check() }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
-            model.claude.cancel()
+            model.setup.cancel()
         }
     }
 
@@ -83,6 +84,21 @@ struct LibraryView: View {
             ContentUnavailableView("No photos to show", systemImage: "photo.on.rectangle.angled",
                                    description: Text("Allow full access to Photos, then press Reload."))
         }
+    }
+}
+
+/// Chooses who suggests what to delete.
+private struct AssistantMenu: View {
+    @ObservedObject var model: AppModel
+    @ObservedObject var setup: AssistantSetup
+
+    var body: some View {
+        Picker("Filter with", selection: Binding { model.assistant } set: { choice in Task { await model.choose(choice) } }) {
+            ForEach(Assistant.allCases) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.menu)
+        .disabled(setup.activity != nil || model.isOpeningFilter)
+        .help("Who suggests what to delete. Filter sends small versions of your photos to \(model.assistant.company).")
     }
 }
 
