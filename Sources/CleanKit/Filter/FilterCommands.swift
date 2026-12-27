@@ -53,8 +53,8 @@ public struct FilterCommands: Sendable {
             Self.rules,
             LessonStore.summary(try lessons.all()),
             "SHEET (read this image): \(sheet.path)",
-            "LARGER VIEW of one item: \(store.previews.path)/<id>.jpg"
-                + (items.contains { $0.kind == .video } ? " (video frames: \(store.frames.path)/<id>.jpg)" : ""),
+            "LARGER VIEW of one photo: \(store.previews.path)/<id>.jpg",
+            VideoInstructions.text(for: items, store: store),
             "ITEMS:",
             items.map(Self.describe).joined(separator: "\n"),
             "Then run: ./clean mark \(store.period) '<the JSON on one line>'. It prints the next batch.",

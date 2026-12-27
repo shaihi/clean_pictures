@@ -42,6 +42,25 @@ final class FlowTests: XCTestCase {
         XCTAssertThrowsError(try filter.mark(Data("{}".utf8)))
     }
 
+    func testListsTheFramesOfEveryVideoToJudge() throws {
+        try store.save(scan: YearScan(year: 2019, scannedAt: Date(), items: [
+            makeItem(1), makeItem(2, kind: .video), makeItem(3, group: 1, kind: .video),
+            makeItem(4, group: 1, favorite: true, kind: .video),
+        ]))
+        for id in [2, 4] { try ImageFile.save(smallPicture(), to: store.framesSheet(id), quality: 0.5) }
+        let text = try FilterCommands(store: store, lessons: lessons).next()
+        let listed = text.components(separatedBy: "\n").filter { $0.hasPrefix("video ") }
+        XCTAssertEqual(listed, [
+            "video 2: \(store.framesSheet(2).path)",
+            "video 3: \(store.preview(3).path)",
+        ], "a video without frames falls back to its preview, and a locked one needs no judging")
+        XCTAssertTrue(text.contains("VIDEO RULES"))
+    }
+
+    func testABatchWithoutVideosHasNoVideoRules() throws {
+        XCTAssertFalse(try FilterCommands(store: store, lessons: lessons).next().contains("VIDEO"))
+    }
+
     func testReviewGroupsMarksWithKeeperFirst() throws {
         try markAll()
         let model = try ReviewCommands(store: store, lessons: lessons).model()

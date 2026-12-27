@@ -2,6 +2,10 @@
 
 Versions follow [semantic versioning](https://semver.org).
 
+## 0.11.2 - 2026-12-27
+
+- Better suggestions for videos. Claude now opens the frames of every video before judging it, and keeps videos with people in them even when they are short, shaky or filmed from behind.
+
 ## 0.11.1 - 2026-12-27
 
 - Filtering starts at once. Claude no longer asks in Terminal whether you trust the folder, and Terminal shows how far it is.

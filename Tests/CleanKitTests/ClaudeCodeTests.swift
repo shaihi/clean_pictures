@@ -114,7 +114,8 @@ final class ClaudeCodeTests: XCTestCase {
         let program = home.appendingPathComponent("stubborn")
         try write("trap '' TERM; printf 'caf\\xe9'; while true; do sleep 0.1; done", to: program)
         let start = Date()
-        let result = try await Subprocess(executable: program, environment: [:], limit: 0.5).run()
+        // Long enough for the program to start and set its trap, also on a busy machine.
+        let result = try await Subprocess(executable: program, environment: [:], limit: 2).run()
         XCTAssert(result.timedOut)
         XCTAssert(result.output.hasPrefix("caf")) // Not valid text, but no reason to fail.
         XCTAssertLessThan(Date().timeIntervalSince(start), 10)
