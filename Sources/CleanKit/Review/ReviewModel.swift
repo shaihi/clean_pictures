@@ -47,16 +47,21 @@ public struct ReviewModel: Encodable, Sendable {
 
         let marked = marks.filter { $0.verdict != .keep && !deleted.contains($0.id) }
         // A group stays visible as long as anything in it can still be deleted, even only its keeper.
-        let similar = Dictionary(grouping: marks.filter { $0.verdict != .keep && $0.keeper != nil }, by: { $0.keeper! })
-            .filter { keeper, marks in
-                marks.contains { !deleted.contains($0.id) } || (decided[keeper] == true && !deleted.contains(keeper))
-            }
-            .map { keeper, marks in
-                (certainty: marks.compactMap(\.confidence).min() ?? 0, keeper: keeper,
-                 cards: ([keeper] + marks.map(\.id).sorted()).compactMap(card))
-            }
-            .sorted { ($1.certainty, $0.keeper) < ($0.certainty, $1.keeper) }
-            .map { Group(id: "similar-\($0.keeper)", section: Reason.similar.title, similar: true, cards: $0.cards) }
+        // Written in steps, because older compilers give up on one long expression.
+        let marksByKeeper: [Int: [Mark]] = Dictionary(
+            grouping: marks.filter { $0.verdict != .keep && $0.keeper != nil }, by: { $0.keeper! })
+        let visible = marksByKeeper.filter { keeper, marks in
+            marks.contains { !deleted.contains($0.id) } || (decided[keeper] == true && !deleted.contains(keeper))
+        }
+        let certainty: [Int: Double] = visible.mapValues { marks in marks.compactMap(\.confidence).min() ?? 0 }
+        let keepers: [Int] = visible.keys.sorted { first, second in
+            let (one, other) = (certainty[first]!, certainty[second]!)
+            return one == other ? first < second : one > other
+        }
+        let similar: [Group] = keepers.map { keeper in
+            let ids: [Int] = [keeper] + visible[keeper]!.map(\.id).sorted()
+            return Group(id: "similar-\(keeper)", section: Reason.similar.title, similar: true, cards: ids.compactMap(card))
+        }
 
         let singles = marked.filter { $0.keeper == nil }
         let byReason = Reason.allCases.filter { $0 != .similar }.flatMap { reason in
