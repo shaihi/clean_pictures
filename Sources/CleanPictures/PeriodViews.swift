@@ -143,7 +143,7 @@ private struct NextButton: View {
                 Button(status.marked > 0 ? "Resume" : compact ? "Filter" : "Filter with Opus") {
                     Task { await model.filter(status.period) }
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.borderedProminent).disabled(model.isOpeningFilter)
             case .review, .approve:
                 Button(status.stage == .review ? "Review" : "Approve…") { model.review(status.period) }
                     .buttonStyle(.borderedProminent)
@@ -171,7 +171,7 @@ private struct StepMenu: View {
             Button(status.marked > 0 && !status.isFiltered ? "Resume Filter" : "Filter with Opus") {
                 Task { await model.filter(status.period) }
             }
-            .disabled(status.toMark == 0 || status.isFiltered)
+            .disabled(status.toMark == 0 || status.isFiltered || model.isOpeningFilter)
             Button("Review") { model.review(status.period) }
                 .disabled(status.suggested == 0 || !status.hasPreviews)
             Divider()

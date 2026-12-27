@@ -167,7 +167,7 @@ actor FakeLibrary: PhotoLibrary {
     }
 
     func authorize() {}
-    func countsByMonth() -> [Period: Int] { [:] }
+    func countsByMonth() -> [Period: ItemCount] { [:] }
     func assets(in period: Period) -> [SourceAsset] { [] }
     func preview(_ localId: String, maxPixels: Int) throws -> CGImage { throw LibraryError.unavailable("x") }
     func videoFrames(_ localId: String, count: Int, maxPixels: Int) -> [CGImage] { [] }

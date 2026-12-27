@@ -47,7 +47,7 @@ struct JobBanner: View {
     }
 }
 
-private extension View {
+extension View {
     func bannerFrame(_ color: Color) -> some View {
         padding(.horizontal, 20).padding(.vertical, 10)
             .background(color.opacity(0.13))

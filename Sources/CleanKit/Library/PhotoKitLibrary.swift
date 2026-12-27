@@ -16,13 +16,13 @@ public final class PhotoKitLibrary: PhotoLibrary {
         guard status == .authorized else { throw LibraryError.notAuthorized }
     }
 
-    public func countsByMonth() async throws -> [Period: Int] {
+    public func countsByMonth() async throws -> [Period: ItemCount] {
         try await authorize()
         let calendar = Calendar.current
-        var counts: [Period: Int] = [:]
+        var counts: [Period: ItemCount] = [:]
         PHAsset.fetchAssets(with: nil).enumerateObjects { asset, _, _ in
             guard Self.isReviewable(asset), let date = asset.creationDate else { return }
-            counts[Period(monthOf: date, calendar: calendar), default: 0] += 1
+            counts[Period(monthOf: date, calendar: calendar), default: ItemCount()].add(asset.mediaType == .video ? .video : .photo)
         }
         return counts
     }

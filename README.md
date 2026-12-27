@@ -18,11 +18,12 @@
 
 ## Install
 
-You need macOS 15 or later, and [Claude Code](https://claude.com/claude-code) signed in with a Claude subscription that includes Opus.
+You need macOS 15 or later and a paid [Claude plan](https://claude.com/pricing) that includes Opus, such as Pro or Max.
 
-1. Download `Clean-Pictures-<version>.zip` from the [latest release](https://github.com/shaihi/clean_pictures/releases/latest), open it, and move **Clean Pictures** to Applications.
+1. Download `Clean-Pictures-<version>.dmg` from the [latest release](https://github.com/shaihi/clean_pictures/releases/latest), open it, and drag **Clean Pictures** to Applications.
 2. Open the app. macOS blocks it the first time, because it is not notarized by Apple. Go to **System Settings > Privacy & Security**, scroll down and choose **Open Anyway**.
 3. Allow **full access** to Photos when asked.
+4. If the app says that Claude Code is not installed, choose **Install**. This is Anthropic's program that looks at the photos. It is about 340 MB, goes in your home folder and needs no password.
 
 After an update, macOS asks for steps 2 and 3 again. You can also [build it yourself](#build-from-source).
 
@@ -35,7 +36,7 @@ After an update, macOS asks for steps 2 and 3 again. You can also [build it your
 Choose **Years** or **Months** at the top. Both work on the same record: a month you finish counts for its year, and you can switch at any time. Each one shows its progress and a button for the next of four steps. The **…** menu has all of them.
 
 1. **Scan** saves small previews and groups similar shots. It stops when less than 8 GB of disk is free; scanning again continues.
-2. **Filter with Opus** opens Terminal with a Claude Code session that marks the photos and videos. The first time, confirm that you trust the folder. If the session stops, **Resume** continues where it was.
+2. **Filter with Opus** opens Terminal with a Claude Code session that marks the photos and videos. If you are not signed in to Claude, the app opens the sign-in in your browser first. The first time, Claude also asks whether you trust the folder of this app: press the down arrow to choose **Yes**, then Return. If the session stops, **Resume** continues where it was.
 3. **Review** opens a page in your browser. **Approve** saves your list and deletes nothing. Changing a choice later cancels the approval.
 4. **Delete** removes the approved items, after macOS asks you to confirm, once per 500 items.
 
@@ -76,7 +77,7 @@ The app uses Claude Opus. To see whether another model could do the job, four mo
 **Limits of this test:**
 
 - It favors Opus. The owner reviewed suggestions from Opus, not from the other models, and may have agreed with some of them only because they were already marked.
-- The models did not see the photos in the same way. Gemini and GPT got only sheets of small pictures. Opus got the same sheets and could open larger versions. DeepSeek got each photo separately and larger.
+- The models did not see the photos in the same way. Gemini and GPT got only sheets of small pictures. Opus got the same sheets and could open larger versions. DeepSeek got each photo separately and larger. The reason is timing: Opus and DeepSeek were tested before the owner deleted the photos, and the app removes the larger previews of deleted photos. When Gemini and GPT were tested, only the sheets were left. Larger pictures might have improved their results.
 - It covers one person's photos from one year. DeepSeek ran twice and found 69% the first time and 66% the second, so a difference of a few points means little.
 
 ## Privacy

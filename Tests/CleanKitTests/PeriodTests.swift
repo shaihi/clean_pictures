@@ -51,7 +51,7 @@ final class MonthTests: XCTestCase {
 
     private func store(_ period: Period) -> YearStore { YearStore(dataDirectory: directory, period: period) }
     private func review(_ period: Period) -> ReviewCommands { ReviewCommands(store: store(period), lessons: lessons) }
-    private func status(_ period: Period, counts: [Period: Int]? = nil) throws -> PeriodStatus {
+    private func status(_ period: Period, counts: [Period: ItemCount]? = nil) throws -> PeriodStatus {
         try XCTUnwrap(try PeriodStatus.all(year, counts: counts).first { $0.period == period })
     }
 
@@ -166,7 +166,7 @@ final class MonthTests: XCTestCase {
     }
 
     func testStagesAndNewItems() throws {
-        let counts = [march: 3, april: 3, Period(year: 2021, month: 5): 40]
+        let counts = [march: ItemCount(photos: 3), april: ItemCount(photos: 3), Period(year: 2021, month: 5): ItemCount(photos: 40)]
         let all = try PeriodStatus.all(year, counts: counts)
         XCTAssertEqual(all.map(\.period), [Period(year: 2021), march, april, Period(year: 2021, month: 5)])
         XCTAssertEqual(all.map(\.new), [40, 0, 0, 40])
@@ -216,8 +216,9 @@ final class MonthTests: XCTestCase {
 
     func testAnUnscannedYearListsItsMonths() throws {
         let empty = YearStore(dataDirectory: directory, period: Period(year: 1999))
-        let all = try PeriodStatus.all(empty, counts: [Period(year: 1999, month: 7): 5])
+        let all = try PeriodStatus.all(empty, counts: [Period(year: 1999, month: 7): ItemCount(photos: 3, videos: 2)])
         XCTAssertEqual(all.map(\.inLibrary), [5, 5])
+        XCTAssertEqual(all.map(\.videosInLibrary), [2, 2])
         XCTAssertEqual(all.map(\.stage), [.scan, .scan])
         XCTAssertFalse(FileManager.default.fileExists(atPath: empty.root.path))
     }
@@ -260,7 +261,7 @@ private actor FixedLibrary: PhotoLibrary {
     private let all: [SourceAsset]
     init(assets: [SourceAsset]) { all = assets }
     func authorize() {}
-    func countsByMonth() -> [Period: Int] { [:] }
+    func countsByMonth() -> [Period: ItemCount] { [:] }
     func assets(in period: Period) -> [SourceAsset] { all.filter { period.interval!.contains($0.date) } }
     func preview(_ localId: String, maxPixels: Int) -> CGImage { smallPicture() }
     func videoFrames(_ localId: String, count: Int, maxPixels: Int) -> [CGImage] { [] }

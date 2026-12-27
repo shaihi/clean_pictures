@@ -1,0 +1,88 @@
+import Foundation
+
+/// Runs another program and collects what it prints.
+struct Subprocess: Sendable {
+    struct Result: Sendable {
+        let status: Int32
+        let output: String
+        let errors: String
+        var timedOut = false
+    }
+
+    let executable: URL
+    var arguments: [String] = []
+    var environment: [String: String]
+    /// Ends the program after this many seconds.
+    var limit: TimeInterval
+    /// Whether reading input waits, instead of finding that there is none. Some programs stop at once without any.
+    var keepsInputOpen = true
+
+    /// Cancelling the task ends the program and everything it started.
+    func run() async throws -> Result {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("clean-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        // Files instead of pipes: a pipe fills up, or stays open when the program leaves something running.
+        let output = folder.appendingPathComponent("output"), errors = folder.appendingPathComponent("errors")
+        for file in [output, errors] { try Data().write(to: file) }
+
+        let process = Process()
+        process.executableURL = executable
+        process.arguments = arguments
+        process.environment = environment
+        process.currentDirectoryURL = folder
+        process.standardInput = keepsInputOpen ? Pipe() : FileHandle.nullDevice
+        process.standardOutput = try FileHandle(forWritingTo: output)
+        process.standardError = try FileHandle(forWritingTo: errors)
+        let running = Running(process)
+
+        let status: Int32 = try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { done in
+                process.terminationHandler = { done.resume(returning: $0.terminationStatus) }
+                do { try running.start() } catch { done.resume(throwing: error) }
+                DispatchQueue.global().asyncAfter(deadline: .now() + limit) { [weak running] in running?.stop(timedOut: true) }
+            }
+        } onCancel: { running.stop() }
+        try Task.checkCancellation()
+        return Result(status: status, output: String(decoding: try Data(contentsOf: output), as: UTF8.self),
+                      errors: String(decoding: try Data(contentsOf: errors), as: UTF8.self), timedOut: running.timedOut)
+    }
+
+    /// Starting and stopping can happen on different threads at the same moment.
+    private final class Running: @unchecked Sendable {
+        private let process: Process
+        private let lock = NSLock()
+        private var stopped = false
+        private var late = false
+
+        var timedOut: Bool { lock.withLock { late } }
+
+        init(_ process: Process) { self.process = process }
+
+        func start() throws {
+            try lock.withLock {
+                guard !stopped else { throw CancellationError() }
+                try process.run()
+            }
+        }
+
+        func stop(timedOut: Bool = false) {
+            lock.withLock {
+                stopped = true
+                guard process.isRunning else { return }
+                late = timedOut
+                send(SIGTERM)
+            }
+            // An interactive shell ignores the polite request.
+            DispatchQueue.global().asyncAfter(deadline: .now() + 2) { [self] in
+                lock.withLock { if process.isRunning { send(SIGKILL) } }
+            }
+        }
+
+        /// To the whole group, so that a download started by a script ends too.
+        private func send(_ signal: Int32) {
+            let id = process.processIdentifier
+            kill(getpgid(id) == id ? -id : id, signal)
+        }
+    }
+}

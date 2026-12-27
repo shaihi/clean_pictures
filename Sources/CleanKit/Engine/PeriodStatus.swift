@@ -9,6 +9,8 @@ public struct PeriodStatus: Codable, Sendable, Identifiable, Equatable {
     public var id: Period { period }
     /// Items in Photos right now, or nil when the library was not asked.
     public var inLibrary: Int?
+    /// How many of those are videos.
+    public var videosInLibrary: Int?
     /// Items in Photos that no scan has seen yet.
     public var new = 0
     public var scanned = 0
@@ -40,18 +42,20 @@ public struct PeriodStatus: Codable, Sendable, Identifiable, Equatable {
     public init(period: Period) { self.period = period }
 
     /// The year of the store, followed by its months that have anything in them.
-    public static func all(_ store: YearStore, counts: [Period: Int]? = nil) throws -> [PeriodStatus] {
+    public static func all(_ store: YearStore, counts: [Period: ItemCount]? = nil) throws -> [PeriodStatus] {
         let records = try Records(store)
         let months = (1...12).map { month -> PeriodStatus in
             let period = Period(year: store.year, month: month)
             var status = records.status(period)
-            status.inLibrary = counts.map { $0[period] ?? 0 }
+            status.inLibrary = counts.map { $0[period]?.total ?? 0 }
+            status.videosInLibrary = counts.map { $0[period]?.videos ?? 0 }
             // Counted by date alone, the way Photos counts.
             status.new = max(0, (status.inLibrary ?? 0) - records.present(in: month))
             return status
         }
         var year = records.status(store.period.wholeYear)
         year.inLibrary = counts.map { _ in months.compactMap(\.inLibrary).reduce(0, +) }
+        year.videosInLibrary = counts.map { _ in months.compactMap(\.videosInLibrary).reduce(0, +) }
         year.new = months.map(\.new).reduce(0, +)
         return [year] + months.filter { ($0.inLibrary ?? 0) + $0.scanned + $0.deleted > 0 }
     }

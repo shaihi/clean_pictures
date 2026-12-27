@@ -2,7 +2,7 @@
 # Builds "Clean Pictures.app".
 #
 #   ./build-app.sh             for this Mac: build/, keeps its files in this folder
-#   ./build-app.sh --release   to give to others: dist/, for Apple silicon and Intel, zipped with a checksum
+#   ./build-app.sh --release   to give to others: dist/, for Apple silicon and Intel, as DMG and zip with checksums
 set -euo pipefail
 cd "$(dirname "$0")"
 [ -z "${DEVELOPER_DIR:-}" ] && [ -d /Applications/Xcode.app ] && export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
@@ -39,9 +39,22 @@ plist="$app/Contents/Info.plist"
 if [ "$folder" = dist ]; then
   # Not signed with a personal certificate, which would show its owner's name.
   codesign --force --sign - "$app"
-  zip="Clean-Pictures-$version.zip"
-  (cd dist && rm -f "$zip" && ditto -c -k --keepParent "Clean Pictures.app" "$zip" && shasum -a 256 "$zip" > "$zip.sha256")
-  echo "Built dist/$zip"
+  cd dist
+  name="Clean-Pictures-$version"
+  rm -f "$name".*
+  ditto -c -k --keepParent "Clean Pictures.app" "$name.zip"
+  disk=$(mktemp -d)
+  trap 'rm -rf "$disk"' EXIT
+  ditto "Clean Pictures.app" "$disk/Clean Pictures.app"
+  ln -s /Applications "$disk/Applications"
+  # hdiutil sometimes reports "Resource busy" on a machine that is still indexing the files.
+  for attempt in 1 2 3; do
+    hdiutil create -quiet -ov -volname "Clean Pictures" -srcfolder "$disk" -fs HFS+ -format UDZO "$name.dmg" && break
+    [ "$attempt" = 3 ] && exit 1
+    sleep 5
+  done
+  for file in "$name.dmg" "$name.zip"; do shasum -a 256 "$file" > "$file.sha256"; done
+  echo "Built dist/$name.dmg and dist/$name.zip"
 else
   /usr/libexec/PlistBuddy -c "Add :CleanProjectDirectory string $PWD" "$plist" >/dev/null
   # Signed the same way every time, so that macOS remembers the Photos permission.

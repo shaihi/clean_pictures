@@ -2,6 +2,13 @@
 
 Versions follow [semantic versioning](https://semver.org).
 
+## 0.11.0 - 2026-12-27
+
+- The app installs Claude Code with one button when it is missing, and opens the sign-in when you filter without being signed in.
+- The release has a DMG: open it and drag the app to Applications.
+- Terminal shows how to answer Claude's question about trusting the folder, which it asks once.
+- The window shows photos and videos separately, like the Photos app, so the totals are easy to compare.
+
 ## 0.10.0 - 2026-12-27
 
 - Work by year or by month. Both use the same record, so a finished month counts for its year.

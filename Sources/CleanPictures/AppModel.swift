@@ -16,6 +16,13 @@ final class AppModel: ObservableObject {
     @Published private(set) var job: Job?
     @Published private(set) var isLoading = true
     @Published var problem: String?
+    /// Something to know that is not a problem.
+    @Published var notice: String?
+    /// What to filter once the user has signed in to Claude.
+    @Published private(set) var waitingForSignIn: Period?
+    /// True while Claude is looked for, so that a second click does not open a second session.
+    @Published private(set) var isOpeningFilter = false
+    let claude = ClaudeSetup()
 
     private let project: Project
     private let engine: Engine
@@ -47,7 +54,29 @@ final class AppModel: ObservableObject {
     func delete(_ period: Period) async { await attempt { _ = try await self.engine.delete(period) } }
 
     func filter(_ period: Period) async {
-        await attempt { try FilterSession(project: self.project, period: period).open() }
+        guard !isOpeningFilter else { return }
+        isOpeningFilter = true
+        defer { isOpeningFilter = false }
+        await attempt {
+            let program = try await self.claude.program()
+            self.waitingForSignIn = program == nil ? period : nil
+            guard let program else { return }
+            let isFirst = self.sections.allSatisfy { $0.year.marked == 0 }
+            try FilterSession(project: self.project, period: period, program: program).open()
+            self.notice = isFirst ? Self.firstFilter : nil
+        }
+    }
+
+    /// Continues with what the user wanted to filter.
+    func signIn() async {
+        guard let period = waitingForSignIn, await claude.signIn(), waitingForSignIn == period else { return }
+        await filter(period)
+    }
+
+    func cancelSignIn() {
+        waitingForSignIn = nil
+        claude.cancel()
+        claude.forgetProblem()
     }
 
     func review(_ period: Period) {
@@ -59,6 +88,11 @@ final class AppModel: ObservableObject {
         dismissed = job
         job = nil
     }
+
+    private static let firstFilter = """
+        Claude Code has opened in Terminal. The first time, it asks whether you trust the folder of this app: \
+        press the down arrow to choose Yes, then Return. Leave Terminal open until it is done.
+        """
 
     private func refresh() async {
         let latest = await engine.job

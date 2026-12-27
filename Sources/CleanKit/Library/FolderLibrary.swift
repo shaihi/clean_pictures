@@ -12,8 +12,8 @@ public actor FolderLibrary: PhotoLibrary {
 
     public func authorize() {}
 
-    public func countsByMonth() throws -> [Period: Int] {
-        Dictionary(try allAssets().map { (Period(monthOf: $0.date), 1) }, uniquingKeysWith: +)
+    public func countsByMonth() throws -> [Period: ItemCount] {
+        try allAssets().reduce(into: [:]) { $0[Period(monthOf: $1.date), default: ItemCount()].add($1.kind) }
     }
 
     public func assets(in period: Period) throws -> [SourceAsset] {

@@ -28,6 +28,10 @@ struct LibraryView: View {
             if let problem = model.problem {
                 Banner(icon: "exclamationmark.triangle.fill", color: .orange, text: problem) { model.problem = nil }
             }
+            if let notice = model.notice {
+                Banner(icon: "info.circle.fill", color: .accentColor, text: notice) { model.notice = nil }
+            }
+            InstallBanner(setup: model.claude)
             if let job = model.job { JobBanner(job: job) { model.dismissJob() } }
             content
         }
@@ -47,7 +51,17 @@ struct LibraryView: View {
                 .help("Count the items in Photos again")
             }
         }
+        .sheet(isPresented: Binding { model.waitingForSignIn != nil } set: { if !$0 { model.cancelSignIn() } }) {
+            SignInSheet(setup: model.claude, signIn: { Task { await model.signIn() } }, close: model.cancelSignIn)
+        }
         .task { await model.start() }
+        .task { await model.claude.check() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await model.claude.check() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+            model.claude.cancel()
+        }
     }
 
     @ViewBuilder private var content: some View {
@@ -80,11 +94,12 @@ private struct LibrarySummary: View {
     var body: some View {
         let years = sections.map(\.year)
         let left = years.compactMap(\.inLibrary).reduce(0, +)
+        let videos = years.compactMap(\.videosInLibrary).reduce(0, +)
         let deleted = years.map(\.deleted).reduce(0, +)
         let periods = granularity == .years ? years : sections.flatMap(\.months)
         let done = periods.filter { $0.stage == .done }.count
         HStack(spacing: 10) {
-            Figure(value: left.formatted(), label: "in Photos")
+            Figure(value: left.formatted(), label: "\((left - videos).formatted()) photos, \(videos.formatted()) videos")
             Figure(value: deleted.formatted(), label: "deleted so far" + share(deleted, of: left + deleted))
             Figure(value: "\(done) of \(periods.count)", label: "\(granularity.rawValue) done")
         }

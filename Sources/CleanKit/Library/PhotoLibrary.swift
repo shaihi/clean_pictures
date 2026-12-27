@@ -19,6 +19,19 @@ public struct SourceAsset: Sendable {
     public let albums: [String]
 }
 
+/// How many photos and videos there are, the way Photos counts them.
+public struct ItemCount: Sendable, Equatable {
+    public var photos: Int
+    public var videos: Int
+    public var total: Int { photos + videos }
+
+    public init(photos: Int = 0, videos: Int = 0) { self.photos = photos; self.videos = videos }
+
+    mutating func add(_ kind: ItemKind) {
+        if kind == .video { videos += 1 } else { photos += 1 }
+    }
+}
+
 public enum LibraryError: LocalizedError {
     case notAuthorized
     case unavailable(String)
@@ -37,7 +50,7 @@ public enum LibraryError: LocalizedError {
 public protocol PhotoLibrary: Sendable {
     func authorize() async throws
     /// Number of visible items by month.
-    func countsByMonth() async throws -> [Period: Int]
+    func countsByMonth() async throws -> [Period: ItemCount]
     /// The items of a year or a month, oldest first.
     func assets(in period: Period) async throws -> [SourceAsset]
     /// A small image, taken from this Mac when possible and from iCloud otherwise.

@@ -22,4 +22,4 @@ jobs:
           awk -v v="$version" '/^## /{on = ($2 == v); next} on' CHANGELOG.md > notes.md
           printf '\n**Install:** see the [README](https://github.com/%s#install). macOS blocks the first start until you choose Open Anyway in System Settings > Privacy & Security.\n' "$GITHUB_REPOSITORY" >> notes.md
           gh release create "$GITHUB_REF_NAME" --title "Clean Pictures $version" --notes-file notes.md \
-            "dist/Clean-Pictures-$version.zip" "dist/Clean-Pictures-$version.zip.sha256"
+            dist/Clean-Pictures-"$version".{dmg,zip}{,.sha256}

@@ -6,6 +6,8 @@ import CleanKit
 struct FilterSession {
     let project: Project
     let period: Period
+    /// Claude Code.
+    let program: URL
 
     func open() throws {
         if project.isInstalled, let executable = Bundle.main.executableURL {
@@ -34,18 +36,16 @@ struct FilterSession {
         #!/bin/bash
         cd \(quoted(project.root.path)) || exit 1
         export CLEAN_DATA=\(quoted(project.data.path))
-        for name in ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN CLAUDE_CODE_USE_BEDROCK CLAUDE_CODE_USE_VERTEX; do
+        for name in \(ClaudeCode.billingVariables.joined(separator: " ")); do
           if [ -n "${!name}" ]; then
             echo "$name is set, so this would be billed outside your subscription. Not started."
             exit 1
           fi
         done
-        claude=$(command -v claude || echo "$HOME/.local/bin/claude")
-        if [ ! -x "$claude" ]; then
-          echo "Claude Code is not installed. Get it from https://claude.com/claude-code, sign in, and press the button again."
-          exit 1
-        fi
-        exec "$claude" \(quoted(prompt)) \\
+        echo
+        echo "If Claude asks whether you trust this folder, press the down arrow to choose Yes, then Return."
+        echo "It asks once. The folder holds only the files of Clean Pictures."
+        exec \(quoted(program.path)) \(quoted(prompt)) \\
           --model claude-opus-5-6 --effort high --name \(quoted("Filter \(period)")) \\
           --setting-sources project --strict-mcp-config --permission-mode dontAsk \\
           --tools Bash Read \\

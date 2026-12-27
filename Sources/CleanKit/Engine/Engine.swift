@@ -25,7 +25,7 @@ public actor Engine {
     public nonisolated let dataDirectory: URL
     public private(set) var job: Job?
 
-    private var libraryCounts: [Period: Int]?
+    private var libraryCounts: [Period: ItemCount]?
     private var cache: [Int: (changed: Date, statuses: [PeriodStatus])] = [:]
 
     public init(library: any PhotoLibrary, dataDirectory: URL) {

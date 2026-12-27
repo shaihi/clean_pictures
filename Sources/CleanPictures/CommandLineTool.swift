@@ -45,7 +45,8 @@ struct CommandLineTool {
         case "mark": return try filter.mark(Data(arguments[2].utf8)) + "\n\n" + filter.next()
         case "filter":
             guard try filter.isScanned() else { throw FilterError.notScanned(period) }
-            try FilterSession(project: project, period: period).open()
+            guard let program = await ClaudeCode().find() else { throw ClaudeError.missing }
+            try FilterSession(project: project, period: period, program: program).open()
             return "Opened Terminal for \(period.title)."
         case "scan", "delete":
             if let folder = project.trialFolder {

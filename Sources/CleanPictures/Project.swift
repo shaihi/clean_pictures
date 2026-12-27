@@ -16,7 +16,7 @@ struct Project {
             projectDirectory: builtFrom, bundle: Bundle.main.bundleURL, applicationSupport: .applicationSupportDirectory,
             current: URL(fileURLWithPath: FileManager.default.currentDirectoryPath))
         let data = environment["CLEAN_DATA"].map { URL(fileURLWithPath: $0) } ?? root.appendingPathComponent("data")
-        return Project(root: root, data: data, isInstalled: builtFrom == nil,
+        return Project(root: root, data: data, isInstalled: builtFrom == nil && Bundle.main.bundleURL.pathExtension == "app",
                        trialFolder: environment["CLEAN_TRIAL_FOLDER"].map { URL(fileURLWithPath: $0) })
     }
 

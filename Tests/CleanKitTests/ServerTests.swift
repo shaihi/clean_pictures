@@ -161,12 +161,14 @@ final class ScanTests: XCTestCase {
         try await video(at: photos.appendingPathComponent("d.mov"))
 
         let library = FolderLibrary(folder: photos)
-        let month = try await library.countsByMonth().keys.first!
+        let counts = try await library.countsByMonth()
+        let month = counts.keys.first!
         let store = YearStore(dataDirectory: directory.appendingPathComponent("data"), period: month)
         let scanned = try await Scanner(library: library, store: store).run { _ in }
 
         let items = Dictionary(uniqueKeysWithValues: scanned.map { ($0.localId, $0) })
         XCTAssertEqual(items.count, 4)
+        XCTAssertEqual(counts.values.map(\.total), [4])
         XCTAssertEqual(items["c.jpg"]?.hasPreview, false)
         XCTAssertNotNil(items["a.jpg"]?.group)
         XCTAssertEqual(items["a.jpg"]?.group, items["b.jpg"]?.group)
