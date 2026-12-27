@@ -102,6 +102,28 @@ final class ServerTests: XCTestCase {
         XCTAssertEqual(exports, 1)
     }
 
+    func testOpeningTheReviewFetchesItsVideosAhead() async throws {
+        let store = engine.store(2018)
+        try store.prepare()
+        try store.save(scan: YearScan(year: 2018, scannedAt: Date(), items: (1...5).map { makeItem($0, kind: $0 == 5 ? .photo : .video) }))
+        try store.save(marks: [Mark(id: 1, verdict: .keep)]
+            + (2...5).map { Mark(id: $0, verdict: .delete, reason: .similar, keeper: 1, confidence: 0.9) })
+        // Opening it twice must not fetch anything twice.
+        for _ in 0..<2 {
+            let status = try await request("/api/review?year=2018", token: address.token).0
+            XCTAssertEqual(status, 200)
+        }
+        let wanted = Set((1...4).map { "\($0).mp4" })
+        for _ in 0..<100 where try files(in: store.media) != wanted { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertEqual(try files(in: store.media), wanted)
+        let exports = await (engine.library as! FakeLibrary).exports
+        XCTAssertEqual(exports, 4)
+    }
+
+    private func files(in folder: URL) throws -> Set<String> {
+        Set(try FileManager.default.contentsOfDirectory(atPath: folder.path))
+    }
+
     func testServesPartsOfFiles() async throws {
         let part = try await request("/preview?year=2019&id=1", token: address.token, headers: ["Range": "bytes=1-3"])
         XCTAssertEqual(part.0, 206)

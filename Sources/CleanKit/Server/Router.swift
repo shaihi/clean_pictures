@@ -8,6 +8,9 @@ actor Router {
     private var port: UInt16 = 0
     /// Videos being prepared, so that asking twice does not export twice.
     private var exports: [URL: Task<Void, Error>] = [:]
+    /// Years whose videos are being fetched ahead of the review.
+    private var fetching: [Int: Task<Void, Never>] = [:]
+    private static let parallelFetches = 3
 
     init(engine: Engine, page: Data, token: String) {
         self.engine = engine; self.page = page; self.token = token
@@ -41,7 +44,9 @@ actor Router {
         case ("GET", "/review"):
             return HTTPResponse(type: "text/html; charset=utf-8", headers: ["Cache-Control": "no-store"], body: page)
         case ("GET", "/api/review"):
-            return try .json(try review(try year(request)).model())
+            let model = try review(try year(request)).model()
+            fetchVideos(of: model)
+            return try .json(model)
         case ("GET", "/api/names"):
             return try .json(try await names(request))
         case ("GET", "/api/status"):
@@ -95,12 +100,48 @@ actor Router {
             }
             return try .file(file, type: "image/jpeg", range: range)
         default:
-            let file = store.media.appendingPathComponent("\(id).mp4")
-            if !FileManager.default.fileExists(atPath: file.path) {
-                try await export(item, to: file)
-            }
-            return try .file(file, type: "video/mp4", range: range)
+            return try .file(try await video(item, in: store), type: "video/mp4", range: range)
         }
+    }
+
+    /// Fetching a long video from iCloud can take minutes, so all of them are fetched as soon as the
+    /// review opens, those still to review first. A video on screen is asked for separately and does not wait.
+    private func fetchVideos(of model: ReviewModel) {
+        guard fetching[model.year] == nil else { return }
+        let store = engine.store(model.year)
+        let cards = model.groups.flatMap(\.cards).filter(\.video)
+        let ids = (cards.filter { $0.decided == nil } + cards.filter { $0.decided != nil }).map(\.id)
+        guard !ids.isEmpty, let scan = try? store.scan() else { return }
+        let items = Dictionary(uniqueKeysWithValues: scan.items.map { ($0.id, $0) })
+        fetching[model.year] = Task {
+            await withTaskGroup(of: Void.self) { group in
+                var waiting = ids.compactMap { items[$0] }.makeIterator()
+                for _ in 0..<Self.parallelFetches {
+                    if let item = waiting.next() { group.addTask { await self.fetch(item, in: store) } }
+                }
+                while await group.next() != nil {
+                    if let item = waiting.next() { group.addTask { await self.fetch(item, in: store) } }
+                }
+            }
+            // Opening the page again retries whatever failed.
+            fetching[model.year] = nil
+        }
+    }
+
+    private func fetch(_ item: Item, in store: YearStore) async {
+        do {
+            try Scanner.checkDisk(at: store.root)
+            _ = try await video(item, in: store)
+        } catch {
+            FileHandle.standardError.write(Data("Video \(item.id): \(error.localizedDescription)\n".utf8))
+        }
+    }
+
+    /// The playable copy of a video, made when it does not exist yet.
+    private func video(_ item: Item, in store: YearStore) async throws -> URL {
+        let file = store.media.appendingPathComponent("\(item.id).mp4")
+        if !FileManager.default.fileExists(atPath: file.path) { try await export(item, to: file) }
+        return file
     }
 
     private func export(_ item: Item, to file: URL) async throws {
@@ -109,8 +150,13 @@ actor Router {
         let task = Task {
             // Exported under another name first, so a half-written video is never served.
             let partial = file.deletingLastPathComponent().appendingPathComponent("\(UUID().uuidString).mp4")
-            try await library.exportVideo(item.localId, to: partial)
-            try FileManager.default.moveItem(at: partial, to: file)
+            do {
+                try await library.exportVideo(item.localId, to: partial)
+                try FileManager.default.moveItem(at: partial, to: file)
+            } catch {
+                try? FileManager.default.removeItem(at: partial)
+                throw error
+            }
         }
         exports[file] = task
         defer { exports[file] = nil }

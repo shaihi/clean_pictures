@@ -2,8 +2,8 @@ import XCTest
 @testable import CleanKit
 
 func makeItem(_ id: Int, group: Int? = nil, favorite: Bool = false, edited: Bool = false,
-              preview: Bool = true, albums: [String] = []) -> Item {
-    Item(id: id, localId: "L\(id)", date: Date(timeIntervalSince1970: Double(id) * 1000),
+              preview: Bool = true, albums: [String] = [], kind: ItemKind = .photo) -> Item {
+    Item(id: id, localId: "L\(id)", date: Date(timeIntervalSince1970: Double(id) * 1000), kind: kind,
          isFavorite: favorite, isEdited: edited, albums: albums, hasPreview: preview, group: group)
 }
 

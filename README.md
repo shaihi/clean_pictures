@@ -1,19 +1,87 @@
-# Clean Pictures
+<p align="center"><img src="docs/icon.png" width="128" alt=""></p>
+<h1 align="center">Clean Pictures</h1>
+<p align="center">Clean up Apple Photos one year at a time. Claude suggests what to delete, you decide, and nothing goes without your approval.</p>
+<p align="center">
+  <a href="https://github.com/shaihi/clean_pictures/releases/latest"><img src="https://img.shields.io/github/v/release/shaihi/clean_pictures" alt="Latest release"></a>
+  <a href="https://github.com/shaihi/clean_pictures/actions/workflows/ci.yml"><img src="https://github.com/shaihi/clean_pictures/actions/workflows/ci.yml/badge.svg" alt="Tests"></a>
+  <img src="https://img.shields.io/badge/macOS-15%2B-blue" alt="macOS 15 or later">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license"></a>
+</p>
 
-Goes through Apple Photos one year at a time. Opus marks what could be deleted, you review, and only what you approve is deleted.
+![The review page: three similar photos of a dog, one marked keep and two marked delete, each with a reason](docs/review.jpg)
 
-1. `./build-app.sh`, then open `build/Clean Pictures.app` and allow full access to Photos.
-2. **Scan**: saves small previews (1024 px) in `data/<year>/` and groups similar shots. Stops below 8 GB of free disk; scanning again continues.
-3. **Filter with Opus**: opens Terminal with an Opus 5.6 session on your Claude subscription. It can only read pictures and save marks. If it stops, **Resume** continues where it was.
-4. **Review**: opens a page in your browser. Enter accepts and moves on, Space switches keep/delete, Z enlarges or plays (videos also have a Play button), U undoes. **Type** and **Show** filter the list, for example to reviewed videos. **Approve** saves the list and deletes nothing. Changing any choice later cancels the approval.
-5. **Delete approved**: macOS asks for confirmation, once per 500 items. Items stay in Recently Deleted for about 30 days.
+- **Finds what you would not miss:** near-duplicates, blurry and accidental shots, old screenshots, receipts and pointless videos. Each suggestion comes with a reason.
+- **Keeps the best of similar shots**, judged by faces, eyes and expressions rather than sharpness alone.
+- **Leaves favorites and edited items alone**, always.
+- **Fast to review:** whole groups side by side, one key to accept, videos play in place.
+- **Deletes only what you approved.** macOS asks once more, and items stay in Recently Deleted for about 30 days.
 
-Favorites and edited items are never marked or deleted; albums do not protect anything. Items that became a favorite or were edited after the approval are skipped.
+## Install
 
-`./clean` offers the same steps on the command line. Records stay in `data/<year>/`; `data/lessons.json` tells the next year's session where you disagreed.
+You need macOS 15 or later, and [Claude Code](https://claude.com/claude-code) signed in with a Claude subscription that includes Opus.
 
-Measure: `python3 tools/measure-run.py <year>` gives time, tokens and API-equivalent cost of the scan and the Opus session, per photo and video, and saves `data/<year>/metrics.json`. The icon is drawn by `swift tools/make-icon.swift`.
+1. Download `Clean-Pictures-<version>.zip` from the [latest release](https://github.com/shaihi/clean_pictures/releases/latest), open it, and move **Clean Pictures** to Applications.
+2. Open the app. macOS blocks it the first time, because it is not notarized by Apple. Go to **System Settings > Privacy & Security**, scroll down and choose **Open Anyway**.
+3. Allow **full access** to Photos when asked.
 
-Tests: `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test`
+After an update, macOS asks for steps 2 and 3 again. You can also [build it yourself](#build-from-source).
 
-`Sources/PhotoCullCore` comes from shaihi/anotherPhotoCleanerApp.
+## Use
+
+![The app window with one year and its four buttons](docs/app.png)
+
+Every year in your library has a row with four steps:
+
+1. **Scan** saves small previews and groups similar shots. It stops when less than 8 GB of disk is free; scanning again continues.
+2. **Filter with Opus** opens Terminal with a Claude Code session that marks the year. The first time, confirm that you trust the folder. If the session stops, **Resume** continues where it was.
+3. **Review** opens a page in your browser. **Approve** saves your list and deletes nothing. Changing a choice later cancels the approval.
+4. **Delete approved** removes the approved items, after macOS asks you to confirm, once per 500 items.
+
+| Key in the review | |
+|---|---|
+| Enter | accept this group, go to the next |
+| ← → | choose a picture |
+| Space | switch between keep and delete |
+| Z | enlarge, or play a video |
+| K / D | keep all / delete all |
+| U | undo |
+| ↑ ↓ | previous / next without accepting |
+
+**Type** and **Show** filter the list, for example to videos you already reviewed.
+
+**What to expect:** a year with 2,300 photos and videos took 30 minutes to scan, much of it downloading from iCloud, and 21 minutes to mark. It used 460 MB of disk for previews and counted towards the subscription's usage limits.
+
+## Privacy
+
+- **Sent to Anthropic:** Claude looks at small versions of your photos and at frames of your videos, with their dates and album names. They go to Anthropic through your own Claude Code account, under its [privacy terms](https://www.anthropic.com/legal/privacy). If you do not want that, do not use the Filter step.
+- **Everything else stays on your Mac.** There is no other server, account, tracking or analytics. The review page is served by the app to this Mac only, behind a secret token.
+- **The Claude session can only read files and save marks.** It is not allowed any command that deletes.
+- Previews and choices are in `~/Library/Application Support/Clean Pictures`. Delete that folder to remove them.
+
+## Good to know
+
+- This is an early version. Deleting is covered by automated tests but has not yet been used on a large real library. Start with a small year, and check Recently Deleted afterwards.
+- In a burst, Photos shows one picture and hides the rest. What happens to the hidden ones when the visible one is deleted has not been tested.
+- Deleting from Photos deletes from every device that shares your iCloud Photos.
+- The download also contains an Intel version, which has not been tested.
+
+## Build from source
+
+You need Xcode 16 or later.
+
+```sh
+git clone https://github.com/shaihi/clean_pictures.git
+cd clean_pictures
+./build-app.sh
+open "build/Clean Pictures.app"
+```
+
+This copy keeps its files in `data/` inside the folder. `./clean` offers the same steps on the command line. See [CONTRIBUTING](CONTRIBUTING.md) for tests, trial runs without touching Photos, and releases.
+
+## Help
+
+[Open an issue](https://github.com/shaihi/clean_pictures/issues/new/choose) for a problem or an idea. Changes are listed in the [changelog](CHANGELOG.md).
+
+## License
+
+[MIT](LICENSE). The photos in the screenshots are CC0, from Wikimedia Commons ([details](docs/CREDITS.md)). Not affiliated with Apple or Anthropic.

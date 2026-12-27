@@ -201,14 +201,18 @@ function draw() {
   }
 }
 
-/// Gets the videos on screen ready one by one, so that they start sooner.
+const playText = card => prepared.has(card.id) ? `▶ Play ${Math.round(card.duration)} s` : "Loading the video…";
+
+/// Gets the videos on screen ready before the others and says on their buttons when they are.
 async function prepareVideos(group) {
   preparing.abort();
   const { signal } = preparing = new AbortController();
   for (const card of group.cards.filter(card => card.video && !prepared.has(card.id))) {
     try {
-      await fetch(media("video", card.id), { headers: { Range: "bytes=0-1" }, signal });
-      prepared.add(card.id);
+      const response = await fetch(media("video", card.id), { headers: { Range: "bytes=0-1" }, signal });
+      if (response.ok) prepared.add(card.id);
+      const button = document.querySelector(`[data-play="${card.id}"]`);
+      if (button) button.textContent = response.ok ? playText(card) : "Could not load, try again";
     } catch {
       // Leaving the group stops the waiting. Any other failure shows up, with a retry, when the video is opened.
       if (signal.aborted) return;
@@ -261,7 +265,8 @@ function drawCard(card, index) {
   if (card.video) {
     const play = document.createElement("button");
     play.className = "play";
-    play.textContent = `▶ Play ${Math.round(card.duration)} s`;
+    play.dataset.play = card.id;
+    play.textContent = playText(card);
     // Playing must never switch the choice the way a click on the picture does.
     play.ondblclick = event => event.stopPropagation();
     play.onclick = event => { event.stopPropagation(); focus = index; draw(); zoom(card); };

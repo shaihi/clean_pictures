@@ -1,0 +1,27 @@
+name: Problem
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Screenshots of the review page show your photos. Please check before you attach one.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: dropdown
+    id: step
+    attributes:
+      label: Step
+      options: [Install, Scan, Filter with Opus, Review, Delete approved, Other]
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      placeholder: Clean Pictures 0.9.0, macOS 15.6, Apple silicon
+    validations:
+      required: true

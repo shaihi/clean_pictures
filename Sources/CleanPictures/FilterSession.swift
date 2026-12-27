@@ -8,6 +8,9 @@ struct FilterSession {
     let year: Int
 
     func open() throws {
+        if project.isInstalled, let executable = Bundle.main.executableURL {
+            try Installation.writeCommand(in: project.root, executable: executable)
+        }
         let file = project.data.appendingPathComponent("filter-\(year).command")
         try FileManager.default.createDirectory(at: project.data, withIntermediateDirectories: true)
         try Data(script.utf8).write(to: file, options: .atomic)
@@ -38,6 +41,10 @@ struct FilterSession {
           fi
         done
         claude=$(command -v claude || echo "$HOME/.local/bin/claude")
+        if [ ! -x "$claude" ]; then
+          echo "Claude Code is not installed. Get it from https://claude.com/claude-code, sign in, and press the button again."
+          exit 1
+        fi
         exec "$claude" \(quoted(prompt)) \\
           --model claude-opus-5-6 --effort high --name \(quoted("Filter \(year)")) \\
           --setting-sources project --strict-mcp-config --permission-mode dontAsk \\
@@ -47,7 +54,5 @@ struct FilterSession {
         """
     }
 
-    private func quoted(_ text: String) -> String {
-        "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'"
-    }
+    private func quoted(_ text: String) -> String { Installation.shellQuoted(text) }
 }

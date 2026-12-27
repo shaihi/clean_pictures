@@ -1,0 +1,39 @@
+# Contributing
+
+Issues and pull requests are welcome. For anything larger than a fix, open an issue first.
+
+## Test
+
+```sh
+swift test
+```
+
+If only the Command Line Tools are selected, put `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` in front.
+
+## Try it without touching Photos
+
+A folder of pictures can stand in for the Photos library. Nothing in it is ever deleted.
+
+```sh
+./build-app.sh
+export CLEAN_TRIAL_FOLDER=~/some-pictures CLEAN_DATA=/tmp/clean-trial
+./clean scan 2024
+./clean filter 2024
+```
+
+## Where things are
+
+| Folder | |
+|---|---|
+| `Sources/PhotoCullCore` | groups similar shots and scores them |
+| `Sources/CleanKit` | scan, marks, review page and its local server, deletion |
+| `Sources/CleanPictures` | the app window and the command line |
+| `tools/measure-run.py` | time, tokens and API-equivalent cost of a year, for a copy built from source |
+| `tools/make-icon.swift` | draws the icon |
+
+## Release
+
+1. Set the number in `VERSION` and describe the changes in `CHANGELOG.md`.
+2. Push to `main`, then push a tag: `git tag v$(cat VERSION) && git push origin v$(cat VERSION)`.
+
+GitHub then runs the tests, builds the app and publishes the release.

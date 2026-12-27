@@ -2,7 +2,7 @@ import AVFoundation
 import AppKit
 import Photos
 
-/// The real Photos library. Image and delete calls follow shaihi/PhotoCleaner's PhotoLibraryDataSource.
+/// The real Photos library.
 public final class PhotoKitLibrary: PhotoLibrary {
     /// A local image this large is good enough; anything smaller is fetched from iCloud.
     private static let acceptableLocalPixels = 500

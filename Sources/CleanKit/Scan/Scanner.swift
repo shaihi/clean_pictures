@@ -13,7 +13,7 @@ public enum ScanError: LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .lowDisk(let free):
-            String(format: "Stopped: only %.1f GB free. Finished previews are kept, so scanning again continues.", free)
+            String(format: "Stopped: only %.1f GB free. What is finished is kept, so trying again continues.", free)
         }
     }
 }
@@ -151,7 +151,7 @@ public struct Scanner: Sendable {
                    mediaType: asset.kind == .video ? .video : .image)
     }
 
-    private static func checkDisk(at url: URL) throws {
+    static func checkDisk(at url: URL) throws {
         let values = try url.resourceValues(forKeys: [.volumeAvailableCapacityKey])
         guard let free = values.volumeAvailableCapacity, free < minimumFreeBytes else { return }
         throw ScanError.lowDisk(freeGB: Double(free) / 1e9)
