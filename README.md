@@ -53,6 +53,32 @@ Choose **Years** or **Months** at the top. Both work on the same record: a month
 
 **What to expect:** a year with 2,300 photos and videos took 30 minutes to scan, much of it downloading from iCloud, and 21 minutes to mark. It used 460 MB of disk for previews and counted towards the subscription's usage limits.
 
+## Why Opus? A comparison of four models
+
+The app uses Claude Opus. To see whether another model could do the job, four models judged the same 1,621 photos from one real year of family pictures. Their answers were then compared with what the owner of the photos really deleted after reviewing them: 843 of the 1,621.
+
+| Model (thinking effort) | Found | Unsure | Wrongly marked | Correct delete marks |
+|---|---|---|---|---|
+| **Claude Opus 5.6** (high) | **95%** | 2% | **64** | **93%** |
+| Gemini 4 Neon (high) | 71% | 12% | 91 | 87% |
+| DeepSeek V4.1 Flash (high) | 69% | 3% | 127 | 82% |
+| GPT-6.3 Astra in Codex (medium) | 53% | 12% | 64 | 88% |
+
+- **Found:** of the 843 deleted photos, the share the model had marked "delete". Higher is better.
+- **Unsure:** of the same 843, the share it had marked "maybe", which leaves the choice to you.
+- **Wrongly marked:** photos the model marked "delete" but the owner kept. Lower is better.
+- **Correct delete marks:** of all photos the model marked "delete", the share the owner did delete. Higher is better.
+
+**Result:** Opus found the most and was right most often, so the app uses it. Gemini came second. GPT made as few wrong marks as Opus, but missed almost half of the photos to delete, mostly dull views and pictures of food or parked cars. Most wrong marks, for every model, were similar shots: the owner kept both, or preferred the other one.
+
+**How it was tested:** every model got the same rules and the same groups of about 15 photos, and gave each photo one verdict: keep, delete or maybe. Videos and private photos were left out.
+
+**Limits of this test:**
+
+- It favors Opus. The owner reviewed suggestions from Opus, not from the other models, and may have agreed with some of them only because they were already marked.
+- The models did not see the photos in the same way. Gemini and GPT got only sheets of small pictures. Opus got the same sheets and could open larger versions. DeepSeek got each photo separately and larger.
+- It covers one person's photos from one year. DeepSeek ran twice and found 69% the first time and 66% the second, so a difference of a few points means little.
+
 ## Privacy
 
 - **Sent to Anthropic:** Claude looks at small versions of your photos and at frames of your videos, with their dates and album names. They go to Anthropic through your own Claude Code account, under its [privacy terms](https://www.anthropic.com/legal/privacy). If you do not want that, do not use the Filter step.
