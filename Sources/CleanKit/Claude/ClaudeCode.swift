@@ -6,6 +6,7 @@ public enum ClaudeError: LocalizedError, Equatable {
     case signIn(String)
     case missing
     case installing
+    case notSignedIn
 
     public var errorDescription: String? {
         switch self {
@@ -13,6 +14,7 @@ public enum ClaudeError: LocalizedError, Equatable {
         case .install(let reason): "Claude Code could not be installed. \(reason)"
         case .signIn(let reason): "The sign-in was not completed. \(reason)"
         case .missing: "Claude Code is not installed yet. Open Clean Pictures and choose Install."
+        case .notSignedIn: "Sign in to Claude first with an account that has a paid plan: press Filter in Clean Pictures."
         case .installing: "Claude Code is still being installed. Try again when it is done."
         }
     }
@@ -24,7 +26,9 @@ public struct ClaudeCode: Sendable {
 
     /// Settings that would send the bill somewhere other than the subscription.
     public static let billingVariables = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN",
-                                          "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX"]
+                                          "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY",
+                                          "CLAUDE_CODE_USE_ANTHROPIC_AWS", "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD",
+                                          "CLAUDE_CODE_USE_MANTLE", "CLAUDE_CODE_USE_GATEWAY"]
 
     let home: URL
     let environment: [String: String]

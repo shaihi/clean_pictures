@@ -36,7 +36,7 @@ After an update, macOS asks for steps 2 and 3 again. You can also [build it your
 Choose **Years** or **Months** at the top. Both work on the same record: a month you finish counts for its year, and you can switch at any time. Each one shows its progress and a button for the next of four steps. The **…** menu has all of them.
 
 1. **Scan** saves small previews and groups similar shots. It stops when less than 8 GB of disk is free; scanning again continues.
-2. **Filter with Opus** opens Terminal with a Claude Code session that marks the photos and videos. If you are not signed in to Claude, the app opens the sign-in in your browser first. The first time, Claude also asks whether you trust the folder of this app: press the down arrow to choose **Yes**, then Return. If the session stops, **Resume** continues where it was.
+2. **Filter with Opus** opens Terminal with a Claude Code session that marks the photos and videos. If you are not signed in to Claude, the app opens the sign-in in your browser first. It asks nothing and shows its progress. If it stops early, **Resume** continues where it was.
 3. **Review** opens a page in your browser. **Approve** saves your list and deletes nothing. Changing a choice later cancels the approval.
 4. **Delete** removes the approved items, after macOS asks you to confirm, once per 500 items.
 

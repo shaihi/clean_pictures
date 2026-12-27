@@ -89,10 +89,8 @@ final class AppModel: ObservableObject {
         job = nil
     }
 
-    private static let firstFilter = """
-        Claude Code has opened in Terminal. The first time, it asks whether you trust the folder of this app: \
-        press the down arrow to choose Yes, then Return. Leave Terminal open until it is done.
-        """
+    private static let firstFilter =
+        "Claude is working in Terminal, and the progress shows here too. Leave Terminal open until it is done."
 
     private func refresh() async {
         let latest = await engine.job

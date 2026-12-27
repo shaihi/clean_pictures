@@ -49,7 +49,7 @@ public struct FilterCommands: Sendable {
 
         let done = judged.intersection(scanned.filter(BatchPlanner.needsJudging).map(\.id)).count
         return [
-            "\(store.period.title): \(done) of \(total) marked, \(batches.count) batches left.",
+            "\(store.period.title): \(done) of \(total) marked, \(batches.count) \(batches.count == 1 ? "batch" : "batches") left.",
             Self.rules,
             LessonStore.summary(try lessons.all()),
             "SHEET (read this image): \(sheet.path)",

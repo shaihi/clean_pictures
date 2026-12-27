@@ -2,6 +2,10 @@
 
 Versions follow [semantic versioning](https://semver.org).
 
+## 0.11.1 - 2026-12-27
+
+- Filtering starts at once. Claude no longer asks in Terminal whether you trust the folder, and Terminal shows how far it is.
+
 ## 0.11.0 - 2026-12-27
 
 - The app installs Claude Code with one button when it is missing, and opens the sign-in when you filter without being signed in.

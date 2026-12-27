@@ -34,6 +34,7 @@ struct CommandLineTool {
 
     private func output(_ arguments: [String]) async throws -> String {
         guard let command = arguments.first else { return Self.usage }
+        if command == "progress" { return progress() }
         if command == "status", arguments.count == 1 { return try status() }
         guard arguments.count == (command == "mark" ? 3 : 2), let period = Period(arguments[1])
         else { return Self.usage }
@@ -46,6 +47,7 @@ struct CommandLineTool {
         case "filter":
             guard try filter.isScanned() else { throw FilterError.notScanned(period) }
             guard let program = await ClaudeCode().find() else { throw ClaudeError.missing }
+            guard await ClaudeCode().status() == .ready else { throw ClaudeError.notSignedIn }
             try FilterSession(project: project, period: period, program: program).open()
             return "Opened Terminal for \(period.title)."
         case "scan", "delete":
@@ -56,6 +58,15 @@ struct CommandLineTool {
             return try await AppClient(project: project).send(command, period: period)
         default: return Self.usage
         }
+    }
+
+    /// Follows a filter session that is piped in.
+    private func progress() -> String {
+        var progress = FilterProgress()
+        while let event = readLine() {
+            if let line = progress.line(for: event) { print(line) }
+        }
+        return progress.lastLine() ?? ""
     }
 
     private func status() throws -> String {

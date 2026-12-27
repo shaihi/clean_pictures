@@ -22,6 +22,6 @@ body:
     id: versions
     attributes:
       label: Versions
-      placeholder: Clean Pictures 0.11.0, macOS 15.6, Apple silicon
+      placeholder: Clean Pictures 0.11.1, macOS 15.6, Apple silicon
     validations:
       required: true

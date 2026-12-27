@@ -1,8 +1,8 @@
 import AppKit
 import CleanKit
 
-/// Opens Terminal with an Opus session that marks one year or month. It runs as an ordinary interactive
-/// session, so it uses the Claude subscription.
+/// Opens Terminal with an Opus session that marks one year or month. It asks nothing (`-p`): pressing the button
+/// was the permission. It uses the Claude subscription, unless a key in the environment says otherwise.
 struct FilterSession {
     let project: Project
     let period: Period
@@ -42,14 +42,16 @@ struct FilterSession {
             exit 1
           fi
         done
+        clear
+        echo "Claude is marking \(period.title). This can take a while, and nothing is deleted."
+        echo "To stop, close this window. Resume in Clean Pictures continues later."
         echo
-        echo "If Claude asks whether you trust this folder, press the down arrow to choose Yes, then Return."
-        echo "It asks once. The folder holds only the files of Clean Pictures."
-        exec \(quoted(program.path)) \(quoted(prompt)) \\
+        \(quoted(program.path)) -p \(quoted(prompt)) \\
           --model claude-opus-5-6 --effort high --name \(quoted("Filter \(period)")) \\
           --setting-sources project --strict-mcp-config --permission-mode dontAsk \\
           --tools Bash Read \\
-          --allowedTools \(quoted("Bash(./clean next \(period))")) \(quoted("Bash(./clean mark \(period) *)"))
+          --allowedTools \(quoted("Bash(./clean next \(period))")) \(quoted("Bash(./clean mark \(period) *)")) \\
+          --output-format stream-json --verbose < /dev/null | ./clean progress
 
         """
     }
