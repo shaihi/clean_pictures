@@ -1,0 +1,7 @@
+.build/
+build/
+data/
+.DS_Store
+.claude/
+# Screenshots of the review page show private photos.
+/*.png

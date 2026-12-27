@@ -1,0 +1,456 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Review</title>
+<style>
+  :root { color-scheme: dark; --keep: #34c759; --delete: #ff453a; --maybe: #ffb340; --line: #3a3a3c; }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: #161617; color: #f2f2f3;
+         font: 14px/1.4 -apple-system, sans-serif; overflow: hidden; }
+  header, footer { display: flex; align-items: center; gap: 14px; padding: 10px 16px; background: #1f1f21; }
+  h1 { font-size: 17px; margin: 0; }
+  #section { font-weight: 600; }
+  #count, footer { color: #b4b4ba; }
+  .space { flex: 1; }
+  button, select { font: inherit; color: inherit; background: #333336; border: 1px solid var(--line);
+                   border-radius: 7px; padding: 5px 12px; }
+  button:hover { background: #434347; }
+  button.primary { background: #0a6cff; border-color: #0a6cff; font-weight: 600; }
+  button:disabled { opacity: .45; }
+  progress { width: 150px; }
+  main { flex: 1; min-height: 0; padding: 10px; display: grid; gap: 8px; align-content: center; justify-content: center; }
+  .card { position: relative; border: 4px solid var(--keep); border-radius: 10px; overflow: hidden; background: #000;
+          cursor: pointer; }
+  .card img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .card.delete { border-color: var(--delete); }
+  .card.focus { outline: 4px solid #fff; outline-offset: 1px; }
+  .tag { position: absolute; top: 6px; left: 6px; padding: 2px 9px; border-radius: 6px; font-weight: 700;
+         color: #000; background: var(--keep); }
+  .delete .tag { background: var(--delete); color: #fff; }
+  .maybe .hint { color: var(--maybe); }
+  .hint { position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 9px; background: rgba(0,0,0,.72);
+          white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .name { font-weight: 600; }
+  .caption { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); padding: 4px 12px;
+             border-radius: 6px; background: rgba(0,0,0,.75); }
+  .play { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 10px 18px; border: 2px solid #fff;
+          border-radius: 999px; background: rgba(0,0,0,.7); font-weight: 600; white-space: nowrap; cursor: pointer; }
+  kbd { font: inherit; font-size: 12px; background: #333336; border: 1px solid var(--line); border-radius: 5px;
+        padding: 1px 6px; color: #f2f2f3; }
+  #zoom { position: fixed; inset: 0; background: rgba(0,0,0,.95); display: none; align-items: center;
+          justify-content: center; }
+  #zoom.open { display: flex; }
+  #zoom img, #zoom video { max-width: 98vw; max-height: 96vh; }
+  #message { padding: 8px 16px; background: #5c3b00; display: none; }
+  #message.open { display: block; }
+  #empty { text-align: center; font-size: 18px; max-width: 560px; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title"></h1>
+  <span id="section"></span>
+  <button id="previous" title="Previous (↑)">‹ Previous</button>
+  <span id="count"></span>
+  <button id="next" title="Next, without accepting (↓)">Next ›</button>
+  <span class="space"></span>
+  <label>Album <select id="album"></select></label>
+  <label>Type <select id="kind">
+    <option value="">All</option>
+    <option value="photos">Photos</option>
+    <option value="videos">Videos</option>
+  </select></label>
+  <label>Show <select id="filter">
+    <option value="open">To review</option>
+    <option value="done">Reviewed</option>
+    <option value="all">Everything</option>
+  </select></label>
+  <progress id="progress" max="1" value="0"></progress>
+  <button id="approve" class="primary"></button>
+</header>
+<div id="message" role="status"></div>
+<main id="cards"></main>
+<footer>
+  <span><kbd>Enter</kbd> accept, next</span>
+  <span><kbd>←</kbd> <kbd>→</kbd> choose</span>
+  <span><kbd>Space</kbd> keep / delete</span>
+  <span><kbd>Z</kbd> enlarge or play</span>
+  <span><kbd>K</kbd> keep all</span>
+  <span><kbd>D</kbd> delete all</span>
+  <span><kbd>U</kbd> undo</span>
+  <span><kbd>↑</kbd> <kbd>↓</kbd> skip</span>
+</footer>
+<div id="zoom"></div>
+<script>
+"use strict";
+const params = new URLSearchParams(location.search);
+const year = Number(params.get("year"));
+const token = params.get("t");
+const $ = id => document.getElementById(id);
+
+let model = null;
+let choices = new Map();   // item id -> true when it is to be deleted
+const filenames = new Map(); // item id -> original filename, fetched for the groups on screen
+const prepared = new Set();  // ids of videos that are ready
+let preparing = new AbortController();
+let queue = [];            // ids of the groups in the current view
+let position = 0;
+let focus = 0;
+let undoStack = [];
+let confirmingGroup = null;
+let busy = false;
+
+const media = (kind, id) => `/${kind}?year=${year}&id=${id}&t=${token}`;
+const groupOf = id => model.groups.find(group => group.id === id);
+const current = () => groupOf(queue[position]);
+const isDone = group => group.cards.filter(c => c.verdict !== "keep").every(c => c.decided !== undefined);
+const marked = () => model.groups.flatMap(group => group.cards).filter(card => card.verdict !== "keep");
+
+async function call(path, body) {
+  const response = await fetch(path, {
+    method: body ? "POST" : "GET",
+    headers: { "X-Token": token },
+    body: body && JSON.stringify(body),
+  });
+  const answer = await response.json();
+  if (!response.ok) throw new Error(answer.error || "The app did not answer.");
+  return answer;
+}
+
+/// Fetches the filenames of a group once and fills them in where they are shown.
+async function loadNames(group) {
+  const missing = group.cards.map(card => card.id).filter(id => !filenames.has(id));
+  if (!missing.length) return;
+  missing.forEach(id => filenames.set(id, "…"));
+  try {
+    const names = await call(`/api/names?year=${year}&ids=${missing.join(",")}`);
+    missing.forEach(id => filenames.set(id, names[id] ?? "Filename unknown"));
+  } catch (error) {
+    missing.forEach(id => filenames.delete(id));
+    say(`Could not load the filenames: ${error.message}`);
+  }
+  document.querySelectorAll("[data-name]").forEach(showName);
+}
+
+function showName(element) {
+  element.textContent = filenames.get(Number(element.dataset.name)) ?? "Filename unknown";
+}
+
+function nameOf(card, className) {
+  const element = document.createElement("span");
+  element.className = className;
+  element.dataset.name = card.id;
+  showName(element);
+  return element;
+}
+
+function say(text) {
+  $("message").textContent = text || "";
+  $("message").classList.toggle("open", Boolean(text));
+}
+
+async function load() {
+  model = await call(`/api/review?year=${year}`);
+  choices = new Map(model.groups.flatMap(g => g.cards).map(c => [c.id, c.decided ?? c.verdict === "delete"]));
+  const albums = [...new Set(model.groups.flatMap(g => g.cards).flatMap(c => c.albums))].sort();
+  $("album").replaceChildren(new Option("All", ""), ...albums.map(name => new Option(name, name)));
+  rebuild();
+}
+
+/// Works out which groups to show after a filter changed.
+function rebuild(keepId) {
+  const album = $("album").value;
+  const show = $("filter").value;
+  const kind = $("kind").value;
+  queue = model.groups
+    .filter(g => !album || g.cards.some(c => c.albums.includes(album)))
+    .filter(g => !kind || (kind === "videos") === g.cards.some(c => c.video))
+    .filter(g => show === "all" || (show === "done") === isDone(g))
+    .map(g => g.id);
+  position = Math.max(0, keepId ? queue.indexOf(keepId) : 0);
+  focus = 0;
+  draw();
+}
+
+function draw() {
+  const group = current();
+  const items = marked();
+  const reviewed = items.filter(c => c.decided !== undefined).length;
+  const deleting = model.groups.flatMap(g => g.cards).filter(c => c.decided === true).length;
+  $("title").textContent = document.title = `Review ${year}`;
+  $("progress").max = items.length || 1;
+  $("progress").value = reviewed;
+  $("progress").title = `${reviewed} of ${items.length} reviewed`;
+  $("approve").textContent = `Approve ${deleting} to delete`;
+  $("approve").disabled = busy || deleting === 0;
+  $("section").textContent = group ? group.section : "";
+  $("count").textContent = group ? `${position + 1} of ${queue.length}` : `${reviewed} of ${items.length} reviewed`;
+  $("previous").disabled = !group || position === 0;
+  $("next").disabled = !group || position >= queue.length - 1;
+  if (!group) return drawEmpty();
+  loadNames(group);
+  prepareVideos(group);
+  layout(group.cards.length);
+  $("cards").replaceChildren(...group.cards.map(drawCard));
+  const next = groupOf(queue[position + 1]);
+  if (next) {
+    loadNames(next);
+    next.cards.forEach(card => { new Image().src = media("preview", card.id); });
+  }
+}
+
+/// Gets the videos on screen ready one by one, so that they start sooner.
+async function prepareVideos(group) {
+  preparing.abort();
+  const { signal } = preparing = new AbortController();
+  for (const card of group.cards.filter(card => card.video && !prepared.has(card.id))) {
+    try {
+      await fetch(media("video", card.id), { headers: { Range: "bytes=0-1" }, signal });
+      prepared.add(card.id);
+    } catch {
+      // Leaving the group stops the waiting. Any other failure shows up, with a retry, when the video is opened.
+      if (signal.aborted) return;
+    }
+  }
+}
+
+function drawEmpty() {
+  const note = document.createElement("div");
+  note.id = "empty";
+  note.textContent = $("filter").value === "open" && !$("album").value && !$("kind").value
+    ? "Everything is reviewed. Press Approve to save the list. Nothing is deleted until you press Delete approved in the app."
+    : "Nothing to show here.";
+  $("cards").style.gridTemplateColumns = "auto";
+  $("cards").style.gridAutoRows = "auto";
+  $("cards").replaceChildren(note);
+}
+
+/// Picks the number of columns that gives the largest tiles.
+function layout(count) {
+  const area = $("cards").getBoundingClientRect();
+  let best = { side: 0, columns: 1 };
+  for (let columns = 1; columns <= count; columns++) {
+    const rows = Math.ceil(count / columns);
+    const side = Math.min((area.width - 20) / columns, (area.height - 20) / rows) - 8;
+    if (side > best.side) best = { side, columns };
+  }
+  $("cards").style.gridTemplateColumns = `repeat(${best.columns}, ${best.side}px)`;
+  $("cards").style.gridAutoRows = `${best.side}px`;
+}
+
+function drawCard(card, index) {
+  const deleting = choices.get(card.id);
+  const element = document.createElement("div");
+  element.className = ["card", deleting && "delete", card.verdict === "maybe" && "maybe", index === focus && "focus"]
+    .filter(Boolean).join(" ");
+  const image = document.createElement("img");
+  image.src = media("preview", card.id);
+  image.alt = `Item ${card.id}`;
+  const tag = document.createElement("span");
+  tag.className = "tag";
+  tag.textContent = card.locked ? "KEEP (favorite or edited)" : deleting ? "DELETE" : "KEEP";
+  const hint = document.createElement("div");
+  hint.className = "hint";
+  const when = new Date(card.date).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+  const details = [card.burst && `Burst of ${card.burst}`, card.verdict === "maybe" && "Maybe", card.note, when, card.albums.join(", ")].filter(Boolean).join(" · ");
+  hint.append(nameOf(card, "name"), ` · ${details}`);
+  hint.title = details;
+  element.append(image, tag, hint);
+  if (card.video) {
+    const play = document.createElement("button");
+    play.className = "play";
+    play.textContent = `▶ Play ${Math.round(card.duration)} s`;
+    // Playing must never switch the choice the way a click on the picture does.
+    play.ondblclick = event => event.stopPropagation();
+    play.onclick = event => { event.stopPropagation(); focus = index; draw(); zoom(card); };
+    element.append(play);
+  }
+  element.onclick = () => { focus = index; toggle(card); };
+  element.ondblclick = () => zoom(card);
+  return element;
+}
+
+function toggle(card) {
+  confirmingGroup = null;
+  if (card.locked) return say("Favorites and edited pictures always stay.");
+  say("");
+  choices.set(card.id, !choices.get(card.id));
+  draw();
+}
+
+function setAll(deleting) {
+  confirmingGroup = null;
+  say("");
+  current().cards.filter(card => !card.locked).forEach(card => choices.set(card.id, deleting));
+  draw();
+}
+
+/// The choices of one group, including who stays in place of a similar shot.
+function decisionsOf(group) {
+  const kept = group.cards.filter(card => !choices.get(card.id));
+  return group.cards.filter(card => !card.locked).map(card => {
+    const deleting = choices.get(card.id);
+    if (!deleting || !group.similar) return { id: card.id, delete: deleting, withoutKeeper: false };
+    return { id: card.id, delete: true, keeper: kept[0]?.id, withoutKeeper: kept.length === 0 };
+  });
+}
+
+async function accept() {
+  const group = current();
+  if (!group) return;
+  if ([...$("cards").querySelectorAll("img")].some(image => !image.complete || !image.naturalWidth)) {
+    return say("Some pictures have not loaded, so this was not accepted. Try again, or scan the year again.");
+  }
+  const decisions = decisionsOf(group);
+  if (decisions.some(d => d.withoutKeeper) && confirmingGroup !== group.id) {
+    confirmingGroup = group.id;
+    return say("This deletes every shot of this moment. Press Enter again to confirm.");
+  }
+  await call("/api/decide", { year, decisions });
+  confirmingGroup = null;
+  say("");
+  const chosen = new Map(decisions.map(d => [d.id, d.delete]));
+  group.cards.forEach(card => { if (chosen.has(card.id)) card.decided = chosen.get(card.id); });
+  undoStack.push(group.id);
+  if ($("filter").value === "open") queue.splice(position, 1); else position += 1;
+  if (position >= queue.length) position = Math.max(0, queue.length - 1);
+  focus = 0;
+  draw();
+}
+
+async function undo() {
+  const id = undoStack.at(-1);
+  if (!id) return say("Nothing to undo.");
+  const group = groupOf(id);
+  await call("/api/undecide", { year, ids: group.cards.map(card => card.id) });
+  undoStack.pop();
+  group.cards.forEach(card => { delete card.decided; });
+  say("");
+  rebuild(id);
+}
+
+async function approve() {
+  const cards = model.groups.flatMap(group => group.cards);
+  const changed = model.groups.find(g => g.cards.some(c => c.decided !== undefined && c.decided !== choices.get(c.id)));
+  if (changed) {
+    $("album").value = $("kind").value = "";
+    $("filter").value = "all";
+    rebuild(changed.id);
+    return say("This group has a change that is not saved. Press Enter to accept it, then approve again.");
+  }
+  const answer = await call("/api/approve", { year, delete: cards.filter(c => c.decided === true).map(c => c.id) });
+  say(`Saved: ${answer.approved} items approved. Nothing is deleted yet. Press "Delete approved" in the app when you are ready.`);
+}
+
+function move(step) {
+  confirmingGroup = null;
+  say("");
+  position = Math.min(Math.max(0, position + step), Math.max(0, queue.length - 1));
+  focus = 0;
+  draw();
+}
+
+function zoom(card) {
+  const element = document.createElement(card.video ? "video" : "img");
+  const caption = document.createElement("div");
+  caption.className = "caption";
+  const status = document.createElement("span");
+  caption.append(nameOf(card, "name"), status);
+  if (card.video) { element.controls = true; } else { element.alt = `Item ${card.id}`; }
+  // The preview shows at once; the sharper version may first have to come from iCloud.
+  element[card.video ? "poster" : "src"] = media("preview", card.id);
+  if (card.video) {
+    playVideo(element, card, status);
+  } else {
+    const large = new Image();
+    large.onload = () => { element.src = large.src; };
+    large.src = media("large", card.id);
+  }
+  closeZoom();
+  $("zoom").replaceChildren(element, caption);
+  $("zoom").classList.add("open");
+}
+
+/// Plays as soon as the video is ready. Preparing a long one can outlast the browser's patience, so it asks again.
+function playVideo(video, card, status) {
+  let attempts = 0;
+  const show = text => { status.textContent = text && ` · ${text}`; };
+  const start = () => {
+    attempts += 1;
+    show("Preparing the video…");
+    video.src = media("video", card.id);
+    // A refusal to start by itself is handled in oncanplay, a failed load in onerror.
+    video.play().catch(() => {});
+  };
+  video.oncanplay = () => show(video.paused ? "Press Space to play" : "");
+  video.onplaying = () => show("");
+  video.onerror = () => {
+    if (!video.isConnected) return;
+    if (attempts < 5) setTimeout(() => video.isConnected && start(), 1000);
+    else show("This video could not be loaded");
+  };
+  start();
+}
+
+function closeZoom() {
+  const video = $("zoom").querySelector("video");
+  $("zoom").replaceChildren();
+  // Without this the browser keeps waiting for a video that is still being prepared.
+  if (video) { video.removeAttribute("src"); video.load(); }
+  $("zoom").classList.remove("open");
+}
+
+/// Runs one change at a time, so holding a key down cannot skip or double anything.
+async function guarded(action) {
+  if (busy) return;
+  busy = true;
+  try { await action(); } catch (error) { say(`Not saved: ${error.message}`); }
+  busy = false;
+  $("approve").disabled = marked().length === 0 || !model.groups.some(g => g.cards.some(c => c.decided === true));
+}
+
+function onKey(event) {
+  if (event.metaKey || event.ctrlKey || event.altKey || event.target.tagName === "SELECT" || !model) return;
+  const zoomed = $("zoom").classList.contains("open");
+  const group = current();
+  const keys = {
+    Escape: closeZoom,
+    z: () => zoomed ? closeZoom() : group && zoom(group.cards[focus]),
+    u: () => guarded(undo),
+    ArrowUp: () => move(-1),
+    ArrowDown: () => move(1),
+  };
+  if (group) Object.assign(keys, {
+    Enter: () => !event.repeat && guarded(accept),
+    " ": () => toggle(group.cards[focus]),
+    k: () => setAll(false),
+    d: () => setAll(true),
+    ArrowLeft: () => { focus = Math.max(0, focus - 1); draw(); if (zoomed) zoom(group.cards[focus]); },
+    ArrowRight: () => { focus = Math.min(group.cards.length - 1, focus + 1); draw(); if (zoomed) zoom(group.cards[focus]); },
+  });
+  const action = keys[event.key.length === 1 ? event.key.toLowerCase() : event.key];
+  if (!action) return;
+  event.preventDefault();
+  // Choices never change behind the enlarged picture.
+  if (zoomed && !["Escape", "z", "Z", "ArrowLeft", "ArrowRight"].includes(event.key)) {
+    const video = $("zoom").querySelector("video");
+    if (event.key !== " ") closeZoom();
+    else if (video) video.paused ? video.play() : video.pause();
+    return;
+  }
+  action();
+}
+
+document.addEventListener("keydown", onKey);
+$("zoom").onclick = event => { if (event.target.tagName !== "VIDEO") closeZoom(); };
+$("approve").onclick = event => { event.target.blur(); guarded(approve); };
+$("previous").onclick = event => { event.target.blur(); if (!busy) move(-1); };
+$("next").onclick = event => { event.target.blur(); if (!busy) move(1); };
+for (const id of ["album", "kind", "filter"]) $(id).onchange = event => { event.target.blur(); rebuild(); };
+addEventListener("resize", () => model && draw());
+load().catch(error => say(error.message));
+</script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+#!/bin/bash
+# Command line of Clean Pictures. Run without arguments for help.
+app="$(cd "$(dirname "$0")" && pwd)/build/Clean Pictures.app/Contents/MacOS/CleanPictures"
+[ -x "$app" ] || { echo "Run ./build-app.sh first."; exit 1; }
+exec "$app" "${@:-help}"
