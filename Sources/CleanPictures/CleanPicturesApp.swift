@@ -6,88 +6,105 @@ struct CleanPicturesApp: App {
 
     var body: some Scene {
         Window("Clean Pictures", id: "main") {
-            YearList(model: model).frame(minWidth: 780, minHeight: 420)
+            LibraryView(model: model).frame(minWidth: 700, minHeight: 440)
         }
+        .defaultSize(width: 880, height: 700)
     }
 }
 
-private struct YearList: View {
+enum Granularity: String, CaseIterable, Identifiable {
+    case years, months
+    var id: Self { self }
+    var title: String { self == .years ? "Years" : "Months" }
+}
+
+/// The whole library, by year or by month.
+struct LibraryView: View {
     @ObservedObject var model: AppModel
+    @AppStorage("granularity") private var granularity = Granularity.years
 
     var body: some View {
         VStack(spacing: 0) {
-            if let problem = model.problem { Banner(text: problem, color: .orange) }
-            if let job = model.job { JobBanner(job: job) }
-            List(model.years.reversed()) { status in YearRow(status: status, model: model) }
+            if let problem = model.problem {
+                Banner(icon: "exclamationmark.triangle.fill", color: .orange, text: problem) { model.problem = nil }
+            }
+            if let job = model.job { JobBanner(job: job) { model.dismissJob() } }
+            content
         }
-        .toolbar { Button("Reload") { Task { await model.reloadLibrary() } } }
+        .background(Color(nsColor: .windowBackgroundColor))
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Picker("Show", selection: $granularity) {
+                    ForEach(Granularity.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented).labelsHidden().frame(width: 200)
+                .help("Clean a whole year at once, or one month at a time")
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Button { Task { await model.reloadLibrary() } } label: {
+                    Label("Reload", systemImage: "arrow.clockwise")
+                }
+                .help("Count the items in Photos again")
+            }
+        }
         .task { await model.start() }
     }
-}
 
-private struct Banner: View {
-    let text: String
-    let color: Color
-    var body: some View {
-        Text(text).textSelection(.enabled).padding(10)
-            .frame(maxWidth: .infinity, alignment: .leading).background(color.opacity(0.2))
-    }
-}
-
-private struct JobBanner: View {
-    let job: Job
-    var body: some View {
-        if job.running {
-            HStack {
-                Text("\(job.year): \(job.step)")
-                if job.total > 0 {
-                    ProgressView(value: Double(job.done), total: Double(job.total))
-                    Text("\(job.done) of \(job.total)").monospacedDigit()
-                } else {
-                    ProgressView().controlSize(.small)
-                    Spacer()
+    @ViewBuilder private var content: some View {
+        if !model.sections.isEmpty {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 10, pinnedViews: .sectionHeaders) {
+                    LibrarySummary(sections: model.sections, granularity: granularity)
+                    if granularity == .years {
+                        ForEach(model.sections) { YearCard(status: $0.year, model: model) }
+                    } else {
+                        ForEach(model.sections) { MonthsOfYear(section: $0, model: model) }
+                    }
                 }
+                .padding(.horizontal, 20).padding(.vertical, 16)
             }
-            .padding(10).background(Color.accentColor.opacity(0.12))
-        } else if let message = job.message {
-            Banner(text: "\(job.year): \(message)", color: .gray)
+        } else if model.isLoading {
+            ProgressView("Reading your library…").frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            ContentUnavailableView("No photos to show", systemImage: "photo.on.rectangle.angled",
+                                   description: Text("Allow full access to Photos, then press Reload."))
         }
     }
 }
 
-private struct YearRow: View {
-    let status: YearStatus
-    @ObservedObject var model: AppModel
+/// Three figures about the whole library.
+private struct LibrarySummary: View {
+    let sections: [YearSection]
+    let granularity: Granularity
 
     var body: some View {
+        let years = sections.map(\.year)
+        let left = years.compactMap(\.inLibrary).reduce(0, +)
+        let deleted = years.map(\.deleted).reduce(0, +)
+        let periods = granularity == .years ? years : sections.flatMap(\.months)
+        let done = periods.filter { $0.stage == .done }.count
         HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(String(status.year)).font(.title3.bold())
-                Text(summary).font(.callout).foregroundStyle(.secondary)
-            }
-            Spacer()
-            Button(status.scanned == 0 ? "Scan" : "Scan again") { Task { await model.scan(status.year) } }
-                .disabled(model.isBusy)
-            Button(status.marked > 0 && !status.isFiltered ? "Resume" : "Filter with Opus") {
-                Task { await model.filter(status.year) }
-            }
-            .disabled(status.toMark == 0 || status.isFiltered)
-            Button("Review") { model.review(status.year) }
-                .disabled(status.markedDelete + status.markedMaybe == 0)
-            Button("Delete approved", role: .destructive) { Task { await model.delete(status.year) } }
-                .disabled(status.approved == 0 || model.isBusy)
+            Figure(value: left.formatted(), label: "in Photos")
+            Figure(value: deleted.formatted(), label: "deleted so far" + share(deleted, of: left + deleted))
+            Figure(value: "\(done) of \(periods.count)", label: "\(granularity.rawValue) done")
         }
-        .padding(.vertical, 5)
+        .padding(.bottom, 6)
     }
 
-    private var summary: String {
-        var parts = [status.inLibrary.map { "\($0) items" } ?? "\(status.scanned) items"]
-        if status.scanned > 0 { parts.append("\(status.marked) of \(status.toMark) marked") }
-        if status.markedDelete > 0 { parts.append("\(status.markedDelete) to delete") }
-        if status.markedMaybe > 0 { parts.append("\(status.markedMaybe) maybe") }
-        if status.reviewed > 0 { parts.append("\(status.reviewed) reviewed") }
-        if status.approved > 0 { parts.append("\(status.approved) approved") }
-        if status.deleted > 0 { parts.append("\(status.deleted) deleted") }
-        return parts.joined(separator: " · ")
+    private func share(_ part: Int, of total: Int) -> String {
+        part > 0 ? " (\((Double(part) / Double(total)).formatted(.percent.precision(.fractionLength(0...1)))))" : ""
+    }
+}
+
+private struct Figure: View {
+    let value: String
+    let label: String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(value).font(.system(size: 22, weight: .semibold, design: .rounded)).monospacedDigit()
+            Text(label).font(.callout).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }

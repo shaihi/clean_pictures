@@ -12,13 +12,15 @@ public actor FolderLibrary: PhotoLibrary {
 
     public func authorize() {}
 
-    public func countsByYear() throws -> [Int: Int] {
-        Dictionary(try allAssets().map { (Calendar.current.component(.year, from: $0.date), 1) },
-                   uniquingKeysWith: +)
+    public func countsByMonth() throws -> [Period: Int] {
+        Dictionary(try allAssets().map { (Period(monthOf: $0.date), 1) }, uniquingKeysWith: +)
     }
 
-    public func assets(year: Int) throws -> [SourceAsset] {
-        try allAssets().filter { Calendar.current.component(.year, from: $0.date) == year }
+    public func assets(in period: Period) throws -> [SourceAsset] {
+        try allAssets().filter {
+            let month = Period(monthOf: $0.date)
+            return month == period || month.wholeYear == period
+        }
     }
 
     public func preview(_ localId: String, maxPixels: Int) async throws -> CGImage {

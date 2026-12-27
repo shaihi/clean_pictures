@@ -9,7 +9,7 @@ final class FlowTests: XCTestCase {
 
     override func setUpWithError() throws {
         directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        store = YearStore(dataDirectory: directory, year: 2019)
+        store = YearStore(dataDirectory: directory, period: Period(year: 2019))
         lessons = LessonStore(dataDirectory: directory)
         try store.prepare()
         try store.save(scan: YearScan(year: 2019, scannedAt: Date(), items: [
@@ -19,9 +19,7 @@ final class FlowTests: XCTestCase {
     }
 
     private func savePreview(_ id: Int) throws {
-        let context = CGContext(data: nil, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 0,
-                                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
-        try ImageFile.save(context.makeImage()!, to: store.preview(id), quality: 0.5)
+        try ImageFile.save(smallPicture(), to: store.preview(id), quality: 0.5)
     }
 
     override func tearDown() { try? FileManager.default.removeItem(at: directory) }
@@ -169,8 +167,8 @@ actor FakeLibrary: PhotoLibrary {
     }
 
     func authorize() {}
-    func countsByYear() -> [Int: Int] { [:] }
-    func assets(year: Int) -> [SourceAsset] { [] }
+    func countsByMonth() -> [Period: Int] { [:] }
+    func assets(in period: Period) -> [SourceAsset] { [] }
     func preview(_ localId: String, maxPixels: Int) throws -> CGImage { throw LibraryError.unavailable("x") }
     func videoFrames(_ localId: String, count: Int, maxPixels: Int) -> [CGImage] { [] }
     private(set) var exports = 0

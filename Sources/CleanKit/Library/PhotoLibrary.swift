@@ -36,9 +36,10 @@ public enum LibraryError: LocalizedError {
 
 public protocol PhotoLibrary: Sendable {
     func authorize() async throws
-    /// Number of visible items by year.
-    func countsByYear() async throws -> [Int: Int]
-    func assets(year: Int) async throws -> [SourceAsset]
+    /// Number of visible items by month.
+    func countsByMonth() async throws -> [Period: Int]
+    /// The items of a year or a month, oldest first.
+    func assets(in period: Period) async throws -> [SourceAsset]
     /// A small image, taken from this Mac when possible and from iCloud otherwise.
     func preview(_ localId: String, maxPixels: Int) async throws -> CGImage
     func videoFrames(_ localId: String, count: Int, maxPixels: Int) async throws -> [CGImage]

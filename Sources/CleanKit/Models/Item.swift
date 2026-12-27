@@ -48,6 +48,7 @@ public struct Item: Codable, Sendable, Identifiable, Equatable {
     }
 }
 
+/// Everything scanned so far of one year, whether as a whole or month by month.
 public struct YearScan: Codable, Sendable, Equatable {
     public let year: Int
     public let scannedAt: Date

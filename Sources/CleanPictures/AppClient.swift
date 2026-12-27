@@ -16,13 +16,13 @@ enum AppClientError: LocalizedError {
 struct AppClient {
     let project: Project
 
-    func send(_ command: String, year: Int) async throws -> String {
+    func send(_ command: String, period: Period) async throws -> String {
         let address = try await runningApp()
         var request = URLRequest(url: URL(string: "http://127.0.0.1:\(address.port)/api/\(command)")!)
         request.httpMethod = "POST"
         request.setValue(address.token, forHTTPHeaderField: "X-Token")
-        request.httpBody = try JSONEncoder().encode(["year": year])
-        // Scanning a large year and waiting for the macOS question can both take long.
+        request.httpBody = try JSONEncoder().encode(["period": period])
+        // Scanning a large period and waiting for the macOS question can both take long.
         request.timeoutInterval = 24 * 3600
         let (data, response) = try await URLSession.shared.data(for: request)
         let answer = try JSONDecoder().decode([String: String].self, from: data)

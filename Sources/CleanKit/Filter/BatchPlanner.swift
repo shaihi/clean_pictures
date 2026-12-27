@@ -1,6 +1,6 @@
 import Foundation
 
-/// Splits a year into batches that fit one contact sheet, keeping similar shots together.
+/// Splits a year or month into batches that fit one contact sheet, keeping similar shots together.
 public enum BatchPlanner {
     public static let batchSize = 20
 

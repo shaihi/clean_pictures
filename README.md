@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/icon.png" width="128" alt=""></p>
 <h1 align="center">Clean Pictures</h1>
-<p align="center">Clean up Apple Photos one year at a time. Claude suggests what to delete, you decide, and nothing goes without your approval.</p>
+<p align="center">Clean up Apple Photos one year or one month at a time. Claude suggests what to delete, you decide, and nothing goes without your approval.</p>
 <p align="center">
   <a href="https://github.com/shaihi/clean_pictures/releases/latest"><img src="https://img.shields.io/github/v/release/shaihi/clean_pictures" alt="Latest release"></a>
   <a href="https://github.com/shaihi/clean_pictures/actions/workflows/ci.yml"><img src="https://github.com/shaihi/clean_pictures/actions/workflows/ci.yml/badge.svg" alt="Tests"></a>
@@ -28,14 +28,16 @@ After an update, macOS asks for steps 2 and 3 again. You can also [build it your
 
 ## Use
 
-![The app window with one year and its four buttons](docs/app.png)
+| By year | By month |
+|---|---|
+| ![The app window listing years, each with its progress and next step](docs/years.png) | ![The app window with a tile for every month of a year](docs/months.png) |
 
-Every year in your library has a row with four steps:
+Choose **Years** or **Months** at the top. Both work on the same record: a month you finish counts for its year, and you can switch at any time. Each one shows its progress and a button for the next of four steps. The **…** menu has all of them.
 
 1. **Scan** saves small previews and groups similar shots. It stops when less than 8 GB of disk is free; scanning again continues.
-2. **Filter with Opus** opens Terminal with a Claude Code session that marks the year. The first time, confirm that you trust the folder. If the session stops, **Resume** continues where it was.
+2. **Filter with Opus** opens Terminal with a Claude Code session that marks the photos and videos. The first time, confirm that you trust the folder. If the session stops, **Resume** continues where it was.
 3. **Review** opens a page in your browser. **Approve** saves your list and deletes nothing. Changing a choice later cancels the approval.
-4. **Delete approved** removes the approved items, after macOS asks you to confirm, once per 500 items.
+4. **Delete** removes the approved items, after macOS asks you to confirm, once per 500 items.
 
 | Key in the review | |
 |---|---|
@@ -60,7 +62,8 @@ Every year in your library has a row with four steps:
 
 ## Good to know
 
-- This is an early version. Deleting is covered by automated tests but has not yet been used on a large real library. Start with a small year, and check Recently Deleted afterwards.
+- This is an early version. So far it has cleaned one real year: 943 of 2,342 items deleted, exactly the approved ones. Start with a single month, and check Recently Deleted afterwards.
+- Similar shots taken around midnight at the end of a month stay together, in the month of the first one.
 - In a burst, Photos shows one picture and hides the rest. What happens to the hidden ones when the visible one is deleted has not been tested.
 - Deleting from Photos deletes from every device that shares your iCloud Photos.
 - The download also contains an Intel version, which has not been tested.

@@ -3,7 +3,7 @@ import Foundation
 public struct Job: Codable, Sendable, Equatable {
     public enum Kind: String, Codable, Sendable { case scan, delete }
     public let kind: Kind
-    public let year: Int
+    public let period: Period
     public var step = "Starting"
     public var done = 0
     public var total = 0
@@ -15,69 +15,71 @@ public struct Job: Codable, Sendable, Equatable {
 public enum EngineError: LocalizedError {
     case busy(Job)
     public var errorDescription: String? {
-        switch self { case .busy(let job): "Still busy with \(job.kind.rawValue) of \(job.year)." }
+        switch self { case .busy(let job): "Still busy with \(job.kind.rawValue) of \(job.period.title)." }
     }
 }
 
-/// Runs scans and deletions one at a time and knows the state of every year.
+/// Runs scans and deletions one at a time and knows where every year and month stands.
 public actor Engine {
     public nonisolated let library: any PhotoLibrary
     public nonisolated let dataDirectory: URL
     public private(set) var job: Job?
 
-    private var libraryCounts: [Int: Int]?
-    private var cache: [Int: (changed: Date, status: YearStatus)] = [:]
+    private var libraryCounts: [Period: Int]?
+    private var cache: [Int: (changed: Date, statuses: [PeriodStatus])] = [:]
 
     public init(library: any PhotoLibrary, dataDirectory: URL) {
         self.library = library; self.dataDirectory = dataDirectory
     }
 
-    public nonisolated func store(_ year: Int) -> YearStore { YearStore(dataDirectory: dataDirectory, year: year) }
+    public nonisolated func store(_ period: Period) -> YearStore {
+        YearStore(dataDirectory: dataDirectory, period: period)
+    }
     public nonisolated var lessons: LessonStore { LessonStore(dataDirectory: dataDirectory) }
 
     // MARK: - Status
 
-    public func refreshCounts() async throws { libraryCounts = try await library.countsByYear() }
+    public func refreshCounts() async throws {
+        libraryCounts = try await library.countsByMonth()
+        cache = [:]
+    }
 
-    public func overview() throws -> [YearStatus] {
-        let years = Set(libraryCounts?.keys.map { $0 } ?? []).union(Self.storedYears(in: dataDirectory))
-        return try years.sorted().map { year in
-            var status = try storedStatus(year)
-            status.inLibrary = libraryCounts?[year]
-            return status
-        }
+    /// Every year, each followed by its months.
+    public func overview() throws -> [PeriodStatus] {
+        let years = Set(libraryCounts?.keys.map(\.year) ?? []).union(Self.storedYears(in: dataDirectory))
+        return try years.sorted().flatMap { try statuses(of: $0) }
     }
 
     public static func storedYears(in directory: URL) -> [Int] {
-        ((try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []).compactMap(Int.init)
+        ((try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? [])
+            .compactMap { Period($0) }.filter { $0.month == nil }.map(\.year)
     }
 
     /// Every save replaces a file in the year's folder, so the folder's date tells whether anything changed.
-    private func storedStatus(_ year: Int) throws -> YearStatus {
-        let root = store(year).root
-        guard let changed = try? FileManager.default.attributesOfItem(atPath: root.path)[.modificationDate] as? Date
-        else { return YearStatus(year: year) }
-        if let cached = cache[year], cached.changed == changed { return cached.status }
-        let status = try YearStatus(store: store(year))
-        cache[year] = (changed, status)
-        return status
+    private func statuses(of year: Int) throws -> [PeriodStatus] {
+        let store = store(Period(year: year))
+        let changed = (try? FileManager.default.attributesOfItem(atPath: store.root.path))?[.modificationDate] as? Date
+        if let changed, let cached = cache[year], cached.changed == changed { return cached.statuses }
+        let statuses = try PeriodStatus.all(store, counts: libraryCounts)
+        cache[year] = changed.map { ($0, statuses) }
+        return statuses
     }
 
     // MARK: - Jobs
 
-    public func scan(_ year: Int) async throws -> String {
-        try await run(Job(kind: .scan, year: year)) { [library] store in
-            let scan = try await Scanner(library: library, store: store).run { progress in
+    public func scan(_ period: Period) async throws -> String {
+        try await run(Job(kind: .scan, period: period)) { [library] store in
+            let items = try await Scanner(library: library, store: store).run { progress in
                 Task { await self.report(progress) }
             }
-            let unreadable = scan.items.filter { !$0.hasPreview }.count
-            return "Scanned \(scan.items.count) items"
+            let unreadable = items.filter { !$0.hasPreview }.count
+            return "Scanned \(items.count) items"
                 + (unreadable > 0 ? "; \(unreadable) could not be read and are left alone." : ".")
         }
     }
 
-    public func delete(_ year: Int) async throws -> String {
-        try await run(Job(kind: .delete, year: year)) { [library] store in
+    public func delete(_ period: Period) async throws -> String {
+        try await run(Job(kind: .delete, period: period)) { [library] store in
             let report = try await Deleter(library: library, store: store).run()
             return (["Deleted \(report.deleted) items. They stay in Recently Deleted for about 30 days."]
                     + report.skipped + [report.stopped].compactMap { $0 }).joined(separator: "\n")
@@ -87,8 +89,10 @@ public actor Engine {
     private func run(_ new: Job, work: @Sendable (YearStore) async throws -> String) async throws -> String {
         if let job, job.running { throw EngineError.busy(job) }
         job = new
+        // Images may come or go without a change that the cache notices.
+        defer { cache[new.period.year] = nil }
         do {
-            let message = try await work(store(new.year))
+            let message = try await work(store(new.period))
             finish(message)
             try? await refreshCounts()
             return message

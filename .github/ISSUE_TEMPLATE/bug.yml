@@ -15,13 +15,13 @@ body:
     id: step
     attributes:
       label: Step
-      options: [Install, Scan, Filter with Opus, Review, Delete approved, Other]
+      options: [Install, Scan, Filter, Review, Delete, Other]
     validations:
       required: true
   - type: input
     id: versions
     attributes:
       label: Versions
-      placeholder: Clean Pictures 0.9.0, macOS 15.6, Apple silicon
+      placeholder: Clean Pictures 0.10.0, macOS 15.6, Apple silicon
     validations:
       required: true

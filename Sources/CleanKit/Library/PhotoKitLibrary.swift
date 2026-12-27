@@ -16,20 +16,20 @@ public final class PhotoKitLibrary: PhotoLibrary {
         guard status == .authorized else { throw LibraryError.notAuthorized }
     }
 
-    public func countsByYear() async throws -> [Int: Int] {
+    public func countsByMonth() async throws -> [Period: Int] {
         try await authorize()
         let calendar = Calendar.current
-        var counts: [Int: Int] = [:]
+        var counts: [Period: Int] = [:]
         PHAsset.fetchAssets(with: nil).enumerateObjects { asset, _, _ in
             guard Self.isReviewable(asset), let date = asset.creationDate else { return }
-            counts[calendar.component(.year, from: date), default: 0] += 1
+            counts[Period(monthOf: date, calendar: calendar), default: 0] += 1
         }
         return counts
     }
 
-    public func assets(year: Int) async throws -> [SourceAsset] {
+    public func assets(in period: Period) async throws -> [SourceAsset] {
         try await authorize()
-        guard let interval = Self.interval(of: year) else { return [] }
+        guard let interval = period.interval else { return [] }
         let options = PHFetchOptions()
         options.predicate = NSPredicate(format: "creationDate >= %@ AND creationDate < %@",
                                         interval.start as NSDate, interval.end as NSDate)
@@ -128,11 +128,6 @@ public final class PhotoKitLibrary: PhotoLibrary {
         let options = PHFetchOptions()
         options.includeAllBurstAssets = true
         return PHAsset.fetchAssets(withBurstIdentifier: identifier, options: options).count
-    }
-
-    private static func interval(of year: Int) -> DateInterval? {
-        Calendar.current.date(from: DateComponents(year: year))
-            .flatMap { Calendar.current.dateInterval(of: .year, for: $0) }
     }
 
     /// Names of the user's own albums for every asset of the interval.

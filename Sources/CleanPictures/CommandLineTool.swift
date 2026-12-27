@@ -1,17 +1,19 @@
 import CleanKit
 import Foundation
 
-/// `./clean <command> <year>`. Filter commands only touch files; scan and delete go through the
+/// `./clean <command> <period>`. Filter commands only touch files; scan and delete go through the
 /// running app, because macOS gives the Photos permission to the app and not to Terminal.
 struct CommandLineTool {
     static let usage = """
-    Usage: ./clean <command> [year]
-      status          where every year stands
-      scan <year>     save previews and group similar shots (through the app)
-      filter <year>   open Terminal with the Opus session that marks the year
-      next <year>     show the next batch to judge
-      mark <year> <json>   record the marks of that batch and show the next one
-      delete <year>   delete the approved list (through the app; macOS asks first)
+    Usage: ./clean <command> [period]
+    A period is a year (2021) or a month (2021-03).
+      status            where every year stands
+      status <year>     where every month of it stands
+      scan <period>     save previews and group similar shots (through the app)
+      filter <period>   open Terminal with the Opus session that marks the period
+      next <period>     show the next batch to judge
+      mark <period> <json>   record the marks of that batch and show the next one
+      delete <period>   delete the approved list (through the app; macOS asks first)
     """
 
     let project: Project
@@ -32,24 +34,25 @@ struct CommandLineTool {
 
     private func output(_ arguments: [String]) async throws -> String {
         guard let command = arguments.first else { return Self.usage }
-        if command == "status" { return try status() }
-        guard arguments.count == (command == "mark" ? 3 : 2), let year = Int(arguments[1]), (1800...2200).contains(year)
+        if command == "status", arguments.count == 1 { return try status() }
+        guard arguments.count == (command == "mark" ? 3 : 2), let period = Period(arguments[1])
         else { return Self.usage }
-        let filter = FilterCommands(store: YearStore(dataDirectory: project.data, year: year),
+        let filter = FilterCommands(store: YearStore(dataDirectory: project.data, period: period),
                                     lessons: LessonStore(dataDirectory: project.data))
         switch command {
+        case "status": return try months(of: period)
         case "next": return try filter.next()
         case "mark": return try filter.mark(Data(arguments[2].utf8)) + "\n\n" + filter.next()
         case "filter":
-            guard try filter.isScanned() else { throw FilterError.notScanned(year) }
-            try FilterSession(project: project, year: year).open()
-            return "Opened Terminal for \(year)."
+            guard try filter.isScanned() else { throw FilterError.notScanned(period) }
+            try FilterSession(project: project, period: period).open()
+            return "Opened Terminal for \(period.title)."
         case "scan", "delete":
             if let folder = project.trialFolder {
                 let engine = Engine(library: FolderLibrary(folder: folder), dataDirectory: project.data)
-                return try await command == "scan" ? engine.scan(year) : engine.delete(year)
+                return try await command == "scan" ? engine.scan(period) : engine.delete(period)
             }
-            return try await AppClient(project: project).send(command, year: year)
+            return try await AppClient(project: project).send(command, period: period)
         default: return Self.usage
         }
     }
@@ -57,8 +60,16 @@ struct CommandLineTool {
     private func status() throws -> String {
         let years = Engine.storedYears(in: project.data).sorted()
         guard !years.isEmpty else { return "No year has been scanned yet." }
-        return try years.map { try YearStatus(store: YearStore(dataDirectory: project.data, year: $0)).line }
-            .joined(separator: "\n")
+        return try years.compactMap { try statuses(of: Period(year: $0)).first?.line }.joined(separator: "\n")
+    }
+
+    private func months(of period: Period) throws -> String {
+        let all = try statuses(of: period).filter { period.month == nil || $0.period == period }
+        return all.isEmpty ? "Nothing of \(period.title) has been scanned yet." : all.map(\.line).joined(separator: "\n")
+    }
+
+    private func statuses(of period: Period) throws -> [PeriodStatus] {
+        try PeriodStatus.all(YearStore(dataDirectory: project.data, period: period))
     }
 
     private func fail(_ message: String) -> Int32 {

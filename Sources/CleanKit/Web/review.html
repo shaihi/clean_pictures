@@ -5,69 +5,97 @@
 <meta name="viewport" content="width=device-width">
 <title>Review</title>
 <style>
-  :root { color-scheme: dark; --keep: #34c759; --delete: #ff453a; --maybe: #ffb340; --line: #3a3a3c; }
+  :root { color-scheme: dark; --keep: #30d158; --delete: #ff453a; --maybe: #ffb340; --accent: #0a84ff;
+          --page: #131315; --bar: #1c1c1f; --control: #2c2c30; --line: #3a3a3f; --quiet: #a1a1a8; --caption: 50px; }
   * { box-sizing: border-box; }
-  body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: #161617; color: #f2f2f3;
-         font: 14px/1.4 -apple-system, sans-serif; overflow: hidden; }
-  header, footer { display: flex; align-items: center; gap: 14px; padding: 10px 16px; background: #1f1f21; }
-  h1 { font-size: 17px; margin: 0; }
-  #section { font-weight: 600; }
-  #count, footer { color: #b4b4ba; }
+  body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: var(--page); color: #f2f2f3;
+         font: 14px/1.4 -apple-system, sans-serif; overflow: hidden; -webkit-font-smoothing: antialiased; }
+  header, footer { display: flex; align-items: center; background: var(--bar); }
+  header { flex-wrap: wrap; gap: 10px 18px; padding: 10px 18px; border-bottom: 1px solid #000; }
+  footer { flex-wrap: wrap; justify-content: center; gap: 4px 20px; padding: 9px 18px; border-top: 1px solid #000;
+           color: var(--quiet); font-size: 13px; }
+  h1 { font-size: 17px; line-height: 1.25; margin: 0; }
+  #section { color: var(--quiet); font-size: 13px; }
+  .heading { min-width: 150px; }
   .space { flex: 1; }
-  button, select { font: inherit; color: inherit; background: #333336; border: 1px solid var(--line);
-                   border-radius: 7px; padding: 5px 12px; }
-  button:hover { background: #434347; }
-  button.primary { background: #0a6cff; border-color: #0a6cff; font-weight: 600; }
-  button:disabled { opacity: .45; }
-  progress { width: 150px; }
-  main { flex: 1; min-height: 0; padding: 10px; display: grid; gap: 8px; align-content: center; justify-content: center; }
-  .card { position: relative; border: 4px solid var(--keep); border-radius: 10px; overflow: hidden; background: #000;
-          cursor: pointer; }
-  .card img { width: 100%; height: 100%; object-fit: contain; display: block; }
-  .card.delete { border-color: var(--delete); }
-  .card.focus { outline: 4px solid #fff; outline-offset: 1px; }
-  .tag { position: absolute; top: 6px; left: 6px; padding: 2px 9px; border-radius: 6px; font-weight: 700;
-         color: #000; background: var(--keep); }
+  .filters, .steps, .state { display: flex; align-items: center; }
+  .filters { gap: 12px; color: var(--quiet); font-size: 13px; }
+  .state { gap: 10px; margin-left: auto; color: var(--quiet); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .steps { background: var(--control); border-radius: 9px; }
+  .steps button { background: none; border: 0; padding: 4px 14px 7px; font-size: 20px; line-height: 1.1; }
+  #count { min-width: 92px; text-align: center; font-variant-numeric: tabular-nums; }
+  button, select { font: inherit; color: #f2f2f3; background: var(--control); border: 1px solid var(--line);
+                   border-radius: 9px; padding: 5px 12px; }
+  select { margin-left: 5px; max-width: 170px; }
+  button:hover:enabled { background: #3b3b40; }
+  button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button.primary { background: var(--accent); border-color: transparent; font-weight: 600; padding: 7px 16px; }
+  button.primary:hover:enabled { background: #3a9bff; }
+  button:disabled { opacity: .4; }
+  progress { appearance: none; -webkit-appearance: none; width: 110px; height: 6px; border: 0; border-radius: 3px;
+             overflow: hidden; background: var(--control); }
+  progress::-webkit-progress-bar { background: var(--control); }
+  progress::-webkit-progress-value { background: var(--keep); border-radius: 3px; }
+  progress::-moz-progress-bar { background: var(--keep); }
+  main { flex: 1; min-height: 0; padding: 14px; display: grid; gap: 14px; align-content: center; justify-content: center; }
+  .card { position: relative; display: flex; flex-direction: column; border-radius: 12px; overflow: hidden;
+          background: var(--bar); box-shadow: 0 0 0 3px var(--keep); cursor: pointer; }
+  .card.delete { box-shadow: 0 0 0 3px var(--delete); }
+  .card.focus { box-shadow: 0 0 0 3px var(--keep), 0 0 0 7px #fff; }
+  .card.delete.focus { box-shadow: 0 0 0 3px var(--delete), 0 0 0 7px #fff; }
+  .card img { flex: 1; min-height: 0; width: 100%; object-fit: contain; display: block; background: #000; }
+  .caption { height: var(--caption); display: flex; align-items: center; gap: 10px; padding: 0 11px; }
+  .tag { flex: none; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; letter-spacing: .03em;
+         color: #00210a; background: var(--keep); }
   .delete .tag { background: var(--delete); color: #fff; }
-  .maybe .hint { color: var(--maybe); }
-  .hint { position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 9px; background: rgba(0,0,0,.72);
-          white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .about { min-width: 0; line-height: 1.3; }
+  .about div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .name { font-weight: 600; }
-  .caption { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); padding: 4px 12px;
-             border-radius: 6px; background: rgba(0,0,0,.75); }
-  .play { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 10px 18px; border: 2px solid #fff;
-          border-radius: 999px; background: rgba(0,0,0,.7); font-weight: 600; white-space: nowrap; cursor: pointer; }
-  kbd { font: inherit; font-size: 12px; background: #333336; border: 1px solid var(--line); border-radius: 5px;
-        padding: 1px 6px; color: #f2f2f3; }
+  .hint { color: var(--quiet); font-size: 12px; }
+  .maybe .why { color: var(--maybe); }
+  .small .caption { gap: 7px; padding: 0 8px; }
+  .small .tag { padding: 2px 7px; font-size: 10px; }
+  .title { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); padding: 5px 14px;
+           border-radius: 999px; background: rgba(0,0,0,.75); }
+  .play { position: absolute; top: calc((100% - var(--caption)) / 2); left: 50%; transform: translate(-50%, -50%);
+          padding: 10px 18px; border: 0; border-radius: 999px; background: rgba(20,20,22,.78); font-weight: 600;
+          white-space: nowrap; cursor: pointer; }
+  .play:hover:enabled { background: rgba(20,20,22,.95); }
+  kbd { font: inherit; font-size: 12px; background: var(--control); border: 1px solid var(--line); border-radius: 5px;
+        padding: 1px 6px; margin-right: 2px; color: #f2f2f3; }
   #zoom { position: fixed; inset: 0; background: rgba(0,0,0,.95); display: none; align-items: center;
           justify-content: center; }
   #zoom.open { display: flex; }
   #zoom img, #zoom video { max-width: 98vw; max-height: 96vh; }
-  #message { padding: 8px 16px; background: #5c3b00; display: none; }
+  #message { padding: 9px 18px; background: #4a3300; color: #ffe2ad; display: none; }
   #message.open { display: block; }
-  #empty { text-align: center; font-size: 18px; max-width: 560px; }
+  #empty { text-align: center; max-width: 460px; color: var(--quiet); font-size: 15px; }
+  #empty h2 { margin: 0 0 6px; font-size: 22px; color: #f2f2f3; }
 </style>
 </head>
 <body>
 <header>
-  <h1 id="title"></h1>
-  <span id="section"></span>
-  <button id="previous" title="Previous (↑)">‹ Previous</button>
-  <span id="count"></span>
-  <button id="next" title="Next, without accepting (↓)">Next ›</button>
+  <div class="heading"><h1 id="title"></h1><div id="section"></div></div>
+  <div class="steps">
+    <button id="previous" title="Previous (↑)" aria-label="Previous">‹</button>
+    <span id="count"></span>
+    <button id="next" title="Next, without accepting (↓)" aria-label="Next">›</button>
+  </div>
   <span class="space"></span>
-  <label>Album <select id="album"></select></label>
-  <label>Type <select id="kind">
-    <option value="">All</option>
-    <option value="photos">Photos</option>
-    <option value="videos">Videos</option>
-  </select></label>
-  <label>Show <select id="filter">
-    <option value="open">To review</option>
-    <option value="done">Reviewed</option>
-    <option value="all">Everything</option>
-  </select></label>
-  <progress id="progress" max="1" value="0"></progress>
+  <div class="filters">
+    <label>Album<select id="album"></select></label>
+    <label>Type<select id="kind">
+      <option value="">All</option>
+      <option value="photos">Photos</option>
+      <option value="videos">Videos</option>
+    </select></label>
+    <label>Show<select id="filter">
+      <option value="open">To review</option>
+      <option value="done">Reviewed</option>
+      <option value="all">Everything</option>
+    </select></label>
+  </div>
+  <div class="state"><progress id="progress" max="1" value="0"></progress><span id="reviewed"></span></div>
   <button id="approve" class="primary"></button>
 </header>
 <div id="message" role="status"></div>
@@ -86,9 +114,11 @@
 <script>
 "use strict";
 const params = new URLSearchParams(location.search);
-const year = Number(params.get("year"));
+const period = params.get("period");
 const token = params.get("t");
 const $ = id => document.getElementById(id);
+
+const CAPTION = 50;        // height of the text below a picture, as in the style sheet
 
 let model = null;
 let choices = new Map();   // item id -> true when it is to be deleted
@@ -102,7 +132,7 @@ let undoStack = [];
 let confirmingGroup = null;
 let busy = false;
 
-const media = (kind, id) => `/${kind}?year=${year}&id=${id}&t=${token}`;
+const media = (kind, id) => `/${kind}?period=${period}&id=${id}&t=${token}`;
 const groupOf = id => model.groups.find(group => group.id === id);
 const current = () => groupOf(queue[position]);
 const isDone = group => group.cards.filter(c => c.verdict !== "keep").every(c => c.decided !== undefined);
@@ -125,7 +155,7 @@ async function loadNames(group) {
   if (!missing.length) return;
   missing.forEach(id => filenames.set(id, "…"));
   try {
-    const names = await call(`/api/names?year=${year}&ids=${missing.join(",")}`);
+    const names = await call(`/api/names?period=${period}&ids=${missing.join(",")}`);
     missing.forEach(id => filenames.set(id, names[id] ?? "Filename unknown"));
   } catch (error) {
     missing.forEach(id => filenames.delete(id));
@@ -138,8 +168,8 @@ function showName(element) {
   element.textContent = filenames.get(Number(element.dataset.name)) ?? "Filename unknown";
 }
 
-function nameOf(card, className) {
-  const element = document.createElement("span");
+function nameOf(card, className, tag = "span") {
+  const element = document.createElement(tag);
   element.className = className;
   element.dataset.name = card.id;
   showName(element);
@@ -152,8 +182,8 @@ function say(text) {
 }
 
 async function load() {
-  model = await call(`/api/review?year=${year}`);
-  choices = new Map(model.groups.flatMap(g => g.cards).map(c => [c.id, c.decided ?? c.verdict === "delete"]));
+  model = await call(`/api/review?period=${period}`);
+  choices = new Map(model.groups.flatMap(g => g.cards).map(c => [c.id, !c.locked && (c.decided ?? c.verdict === "delete")]));
   const albums = [...new Set(model.groups.flatMap(g => g.cards).flatMap(c => c.albums))].sort();
   $("album").replaceChildren(new Option("All", ""), ...albums.map(name => new Option(name, name)));
   rebuild();
@@ -179,14 +209,14 @@ function draw() {
   const items = marked();
   const reviewed = items.filter(c => c.decided !== undefined).length;
   const deleting = model.groups.flatMap(g => g.cards).filter(c => c.decided === true).length;
-  $("title").textContent = document.title = `Review ${year}`;
+  $("title").textContent = document.title = `Review ${model.title}`;
   $("progress").max = items.length || 1;
   $("progress").value = reviewed;
-  $("progress").title = `${reviewed} of ${items.length} reviewed`;
-  $("approve").textContent = `Approve ${deleting} to delete`;
+  $("reviewed").textContent = `${reviewed.toLocaleString()} of ${items.length.toLocaleString()} reviewed`;
+  $("approve").textContent = deleting ? `Approve ${deleting.toLocaleString()} to delete` : "Approve";
   $("approve").disabled = busy || deleting === 0;
   $("section").textContent = group ? group.section : "";
-  $("count").textContent = group ? `${position + 1} of ${queue.length}` : `${reviewed} of ${items.length} reviewed`;
+  $("count").textContent = `${group ? position + 1 : 0} of ${queue.length}`;
   $("previous").disabled = !group || position === 0;
   $("next").disabled = !group || position >= queue.length - 1;
   if (!group) return drawEmpty();
@@ -223,25 +253,29 @@ async function prepareVideos(group) {
 function drawEmpty() {
   const note = document.createElement("div");
   note.id = "empty";
-  note.textContent = $("filter").value === "open" && !$("album").value && !$("kind").value
-    ? "Everything is reviewed. Press Approve to save the list. Nothing is deleted until you press Delete approved in the app."
-    : "Nothing to show here.";
+  const finished = $("filter").value === "open" && !$("album").value && !$("kind").value;
+  const heading = document.createElement("h2");
+  heading.textContent = finished ? "Everything is reviewed" : "Nothing to show here";
+  note.append(heading, finished
+    ? "Press Approve to save the list. Nothing is deleted until you press Delete in the app."
+    : "Choose something else under Album, Type or Show.");
   $("cards").style.gridTemplateColumns = "auto";
   $("cards").style.gridAutoRows = "auto";
   $("cards").replaceChildren(note);
 }
 
-/// Picks the number of columns that gives the largest tiles.
+/// Picks the number of columns that gives the largest tiles. A tile is a square picture with its caption below.
 function layout(count) {
   const area = $("cards").getBoundingClientRect();
   let best = { side: 0, columns: 1 };
   for (let columns = 1; columns <= count; columns++) {
     const rows = Math.ceil(count / columns);
-    const side = Math.min((area.width - 20) / columns, (area.height - 20) / rows) - 8;
+    const side = Math.floor(Math.min((area.width - 28) / columns, (area.height - 28) / rows - CAPTION) - 14);
     if (side > best.side) best = { side, columns };
   }
   $("cards").style.gridTemplateColumns = `repeat(${best.columns}, ${best.side}px)`;
-  $("cards").style.gridAutoRows = `${best.side}px`;
+  $("cards").style.gridAutoRows = `${best.side + CAPTION}px`;
+  $("cards").classList.toggle("small", best.side < 230);
 }
 
 function drawCard(card, index) {
@@ -254,14 +288,22 @@ function drawCard(card, index) {
   image.alt = `Item ${card.id}`;
   const tag = document.createElement("span");
   tag.className = "tag";
-  tag.textContent = card.locked ? "KEEP (favorite or edited)" : deleting ? "DELETE" : "KEEP";
-  const hint = document.createElement("div");
-  hint.className = "hint";
+  tag.textContent = deleting ? "DELETE" : "KEEP";
+  const line = (className, ...content) => {
+    const element = document.createElement("div");
+    element.className = className;
+    element.append(...content);
+    return element;
+  };
   const when = new Date(card.date).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
-  const details = [card.burst && `Burst of ${card.burst}`, card.verdict === "maybe" && "Maybe", card.note, when, card.albums.join(", ")].filter(Boolean).join(" · ");
-  hint.append(nameOf(card, "name"), ` · ${details}`);
-  hint.title = details;
-  element.append(image, tag, hint);
+  const why = [card.locked && "Favorite or edited", card.verdict === "maybe" && "Maybe", card.note].filter(Boolean).join(": ");
+  const where = [card.burst && `Burst of ${card.burst}`, when, card.albums.join(", ")].filter(Boolean).join(" · ");
+  const reason = document.createElement("span");
+  reason.className = "why";
+  reason.textContent = why && `${why} · `;
+  const about = line("about", nameOf(card, "name", "div"), line("hint", reason, where));
+  about.title = [why, where].filter(Boolean).join(" · ");
+  element.append(image, line("caption", tag, about));
   if (card.video) {
     const play = document.createElement("button");
     play.className = "play";
@@ -306,14 +348,14 @@ async function accept() {
   const group = current();
   if (!group) return;
   if ([...$("cards").querySelectorAll("img")].some(image => !image.complete || !image.naturalWidth)) {
-    return say("Some pictures have not loaded, so this was not accepted. Try again, or scan the year again.");
+    return say("Some pictures have not loaded, so this was not accepted. Try again, or scan again.");
   }
   const decisions = decisionsOf(group);
   if (decisions.some(d => d.withoutKeeper) && confirmingGroup !== group.id) {
     confirmingGroup = group.id;
     return say("This deletes every shot of this moment. Press Enter again to confirm.");
   }
-  await call("/api/decide", { year, decisions });
+  await call("/api/decide", { period, decisions });
   confirmingGroup = null;
   say("");
   const chosen = new Map(decisions.map(d => [d.id, d.delete]));
@@ -329,7 +371,7 @@ async function undo() {
   const id = undoStack.at(-1);
   if (!id) return say("Nothing to undo.");
   const group = groupOf(id);
-  await call("/api/undecide", { year, ids: group.cards.map(card => card.id) });
+  await call("/api/undecide", { period, ids: group.cards.map(card => card.id) });
   undoStack.pop();
   group.cards.forEach(card => { delete card.decided; });
   say("");
@@ -345,8 +387,8 @@ async function approve() {
     rebuild(changed.id);
     return say("This group has a change that is not saved. Press Enter to accept it, then approve again.");
   }
-  const answer = await call("/api/approve", { year, delete: cards.filter(c => c.decided === true).map(c => c.id) });
-  say(`Saved: ${answer.approved} items approved. Nothing is deleted yet. Press "Delete approved" in the app when you are ready.`);
+  const answer = await call("/api/approve", { period, delete: cards.filter(c => c.decided === true).map(c => c.id) });
+  say(`Saved: ${answer.approved} items approved. Nothing is deleted yet. Press Delete in the app when you are ready.`);
 }
 
 function move(step) {
@@ -360,7 +402,7 @@ function move(step) {
 function zoom(card) {
   const element = document.createElement(card.video ? "video" : "img");
   const caption = document.createElement("div");
-  caption.className = "caption";
+  caption.className = "title";
   const status = document.createElement("span");
   caption.append(nameOf(card, "name"), status);
   if (card.video) { element.controls = true; } else { element.alt = `Item ${card.id}`; }

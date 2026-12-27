@@ -10,7 +10,7 @@ final class ServerTests: XCTestCase {
     override func setUp() async throws {
         directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         engine = Engine(library: FakeLibrary(), dataDirectory: directory)
-        let store = engine.store(2019)
+        let store = engine.store(Period(year: 2019))
         try store.prepare()
         try store.save(scan: YearScan(year: 2019, scannedAt: Date(), items: [makeItem(1), makeItem(2)]))
         try store.save(marks: [Mark(id: 1, verdict: .keep),
@@ -33,11 +33,11 @@ final class ServerTests: XCTestCase {
     }
 
     func testRefusesWithoutTokenOrWithForeignHost() async throws {
-        for path in ["/review?year=2019", "/api/review?year=2019", "/preview?year=2019&id=1"] {
+        for path in ["/review?period=2019", "/api/review?period=2019", "/preview?period=2019&id=1"] {
             let status = try await request(path, token: nil).0
             XCTAssertEqual(status, 403, path)
         }
-        let deletion = try await request("/api/delete", token: "wrong", body: #"{"year":2019}"#).0
+        let deletion = try await request("/api/delete", token: "wrong", body: #"{"period":"2019"}"#).0
         XCTAssertEqual(deletion, 403)
         let parsed = HTTPRequest.parse(Data("GET /review?t=\(address.token) HTTP/1.1\r\nHost: evil.example\r\n\r\n".utf8))
         guard case .request(let foreign) = parsed else { return XCTFail("not parsed") }
@@ -66,14 +66,14 @@ final class ServerTests: XCTestCase {
     }
 
     func testReviewApproveAndDelete() async throws {
-        let early = try await request("/api/delete", token: address.token, body: #"{"year":2019}"#).0
+        let early = try await request("/api/delete", token: address.token, body: #"{"period":"2019"}"#).0
         XCTAssertEqual(early, 500, "nothing is approved yet")
-        let decide = #"{"year":2019,"decisions":[{"id":2,"delete":true,"withoutKeeper":false,"keeper":1}]}"#
+        let decide = #"{"period":"2019","decisions":[{"id":2,"delete":true,"withoutKeeper":false,"keeper":1}]}"#
         let decided = try await request("/api/decide", token: address.token, body: decide).0
         XCTAssertEqual(decided, 200)
-        let approved = try await request("/api/approve", token: address.token, body: #"{"year":2019,"delete":[2]}"#)
+        let approved = try await request("/api/approve", token: address.token, body: #"{"period":"2019","delete":[2]}"#)
         XCTAssertEqual(String(decoding: approved.1, as: UTF8.self), #"{"approved":1,"total":1}"#)
-        let deleted = try await request("/api/delete", token: address.token, body: #"{"year":2019}"#)
+        let deleted = try await request("/api/delete", token: address.token, body: #"{"period":"2019"}"#)
         XCTAssertTrue(String(decoding: deleted.1, as: UTF8.self).contains("Deleted 1 items"))
         let library = engine.library as! FakeLibrary
         let ids = await library.deleted
@@ -83,17 +83,17 @@ final class ServerTests: XCTestCase {
     }
 
     func testNamesFilesOfKnownItems() async throws {
-        let answer = try await request("/api/names?year=2019&ids=1,2,99", token: address.token)
+        let answer = try await request("/api/names?period=2019&ids=1,2,99", token: address.token)
         XCTAssertEqual(answer.0, 200)
         XCTAssertEqual(try JSONDecoder().decode([String: String].self, from: answer.1),
                        ["1": "IMG_L1.HEIC", "2": "IMG_L2.HEIC"])
-        let refused = try await request("/api/names?year=2019&ids=1", token: nil).0
+        let refused = try await request("/api/names?period=2019&ids=1", token: nil).0
         XCTAssertEqual(refused, 403)
     }
 
     func testPreparesVideoOnceForTwoRequests() async throws {
-        async let first = request("/video?year=2019&id=2", token: address.token)
-        async let second = request("/video?year=2019&id=2", token: address.token)
+        async let first = request("/video?period=2019&id=2", token: address.token)
+        async let second = request("/video?period=2019&id=2", token: address.token)
         for answer in try await [first, second] {
             XCTAssertEqual(answer.0, 200)
             XCTAssertEqual(String(decoding: answer.1, as: UTF8.self), "movie")
@@ -103,14 +103,14 @@ final class ServerTests: XCTestCase {
     }
 
     func testOpeningTheReviewFetchesItsVideosAhead() async throws {
-        let store = engine.store(2018)
+        let store = engine.store(Period(year: 2018))
         try store.prepare()
         try store.save(scan: YearScan(year: 2018, scannedAt: Date(), items: (1...5).map { makeItem($0, kind: $0 == 5 ? .photo : .video) }))
         try store.save(marks: [Mark(id: 1, verdict: .keep)]
             + (2...5).map { Mark(id: $0, verdict: .delete, reason: .similar, keeper: 1, confidence: 0.9) })
         // Opening it twice must not fetch anything twice.
         for _ in 0..<2 {
-            let status = try await request("/api/review?year=2018", token: address.token).0
+            let status = try await request("/api/review?period=2018", token: address.token).0
             XCTAssertEqual(status, 200)
         }
         let wanted = Set((1...4).map { "\($0).mp4" })
@@ -125,10 +125,10 @@ final class ServerTests: XCTestCase {
     }
 
     func testServesPartsOfFiles() async throws {
-        let part = try await request("/preview?year=2019&id=1", token: address.token, headers: ["Range": "bytes=1-3"])
+        let part = try await request("/preview?period=2019&id=1", token: address.token, headers: ["Range": "bytes=1-3"])
         XCTAssertEqual(part.0, 206)
         XCTAssertEqual(String(decoding: part.1, as: UTF8.self), "ict")
-        let missing = try await request("/preview?year=2019&id=../1", token: address.token).0
+        let missing = try await request("/preview?period=2019&id=../1", token: address.token).0
         XCTAssertEqual(missing, 404)
         XCTAssertEqual(HTTPResponse.bytes(of: "bytes=-3", size: 7), 4..<7)
         XCTAssertNil(HTTPResponse.bytes(of: "bytes=9-", size: 7))
@@ -161,11 +161,11 @@ final class ScanTests: XCTestCase {
         try await video(at: photos.appendingPathComponent("d.mov"))
 
         let library = FolderLibrary(folder: photos)
-        let year = try await library.countsByYear().keys.first!
-        let store = YearStore(dataDirectory: directory.appendingPathComponent("data"), year: year)
-        let scan = try await Scanner(library: library, store: store).run { _ in }
+        let month = try await library.countsByMonth().keys.first!
+        let store = YearStore(dataDirectory: directory.appendingPathComponent("data"), period: month)
+        let scanned = try await Scanner(library: library, store: store).run { _ in }
 
-        let items = Dictionary(uniqueKeysWithValues: scan.items.map { ($0.localId, $0) })
+        let items = Dictionary(uniqueKeysWithValues: scanned.map { ($0.localId, $0) })
         XCTAssertEqual(items.count, 4)
         XCTAssertEqual(items["c.jpg"]?.hasPreview, false)
         XCTAssertNotNil(items["a.jpg"]?.group)

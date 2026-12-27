@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Measures one year's run: tokens, time per photo and video, and what it would cost through the API.
+"""Measures the run of a year or month: tokens, time per photo and video, and what it would cost through the API.
 
     python3 tools/measure-run.py 2020
+    python3 tools/measure-run.py 2021-03
 
-Reads the file times of the scan and the logs of every "Filter <year>" session, and writes
-data/<year>/metrics.json. The filter runs on the Claude subscription, so the dollar figure is what
+Reads the file times of the scan and the logs of its filter sessions, and writes
+data/<year>/metrics.json, or metrics-03.json for a month. A year includes the sessions of its months.
+Scan times are measured for a whole year only, and only while its previews exist. The filter runs on the Claude subscription, so the dollar figure is what
 the same tokens would cost at API prices, not a bill.
 """
 import json
@@ -59,12 +61,14 @@ def records(path):
                 continue  # the last line of a running session can be incomplete
 
 
-def is_filter(path, year):
+def is_filter(path, period):
+    """Whether the session marked this year or month, or a month of this year."""
+    names = [period] + ([f"{period}-{m:02}" for m in range(1, 13)] if len(period) == 4 else [])
     for record in records(path):
         if record.get("type") == "user":
             content = record["message"]["content"]
             text = content if isinstance(content, str) else json.dumps(content)
-            return text.startswith(f"Mark the photos and videos of {year}.")
+            return any(text.startswith(f"Mark the photos and videos of {name}.") for name in names)
     return False
 
 
@@ -137,6 +141,8 @@ def filter_metrics(paths, kind):
         all_requests += [tokens for _, tokens in ordered]
         before = first
         for at, ids in batches:
+            if any(i not in kind for i in ids):
+                sys.exit("Some marked items are no longer in the scan. Measure before deleting and scanning again.")
             part = add(tokens for t, tokens in ordered if before < t <= at)
             v = sum(kind[i] == "video" for i in ids); p = len(ids) - v
             photos += p; videos += v
@@ -163,16 +169,17 @@ def filter_metrics(paths, kind):
 
 
 def main():
-    if len(sys.argv) != 2 or not sys.argv[1].isdigit():
+    if len(sys.argv) != 2 or not re.fullmatch(r"\d{4}(-(0[1-9]|1[0-2]))?", sys.argv[1]):
         sys.exit(__doc__)
-    year = sys.argv[1]
+    period = sys.argv[1]
+    year, _, month = period.partition("-")
     year_dir = ROOT / "data" / year
     items = json.loads((year_dir / "scan.json").read_text())["items"]
-    paths = sorted(p for p in LOGS.glob("*.jsonl") if is_filter(p, year))
-    result = {"year": int(year), "measured_at": datetime.now().astimezone().isoformat(timespec="seconds"),
-              "prices_per_million": PRICES, "scan": scan_metrics(year_dir, items),
+    paths = sorted(p for p in LOGS.glob("*.jsonl") if is_filter(p, period))
+    result = {"period": period, "measured_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+              "prices_per_million": PRICES, "scan": None if month else scan_metrics(year_dir, items),
               "filter": filter_metrics(paths, {i["id"]: i["kind"] for i in items}) if paths else None}
-    (year_dir / "metrics.json").write_text(json.dumps(result, indent=1))
+    (year_dir / (f"metrics-{month}.json" if month else "metrics.json")).write_text(json.dumps(result, indent=1))
     shown = {**result, "filter": {k: v for k, v in (result["filter"] or {}).items() if k != "batch_series"}}
     print(json.dumps(shown, indent=1))
 

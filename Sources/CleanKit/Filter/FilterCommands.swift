@@ -1,11 +1,11 @@
 import Foundation
 
 public enum FilterError: Error, CustomStringConvertible {
-    case notScanned(Int)
+    case notScanned(Period)
     case noPendingBatch
     public var description: String {
         switch self {
-        case .notScanned(let year): "\(year) has not been scanned yet."
+        case .notScanned(let period): "\(period.title) has not been scanned yet."
         case .noPendingBatch: "No batch is waiting. Run `next` first."
         }
     }
@@ -18,20 +18,27 @@ public struct FilterCommands: Sendable {
 
     public init(store: YearStore, lessons: LessonStore) { self.store = store; self.lessons = lessons }
 
-    public func isScanned() throws -> Bool { try store.scan() != nil }
+    public func isScanned() throws -> Bool { try !scannedItems().isEmpty }
 
-    /// Draws the next contact sheet and describes it, or says that the year is finished.
+    private func scannedItems() throws -> [Item] {
+        let members = try store.members()
+        return try store.scan()?.items.filter { members.contains($0.id) } ?? []
+    }
+
+    /// Draws the next contact sheet and describes it, or says that the period is finished.
     public func next() throws -> String {
-        guard let scan = try store.scan() else { throw FilterError.notScanned(store.year) }
-        let marks = try store.marks()
+        let scanned = try scannedItems()
+        guard !scanned.isEmpty else { throw FilterError.notScanned(store.period) }
+        let members = try store.members()
+        let marks = try store.marks().filter { members.contains($0.id) }
         let judged = Set(marks.map(\.id))
-        let batches = BatchPlanner.batches(items: scan.items, judged: judged)
-        let total = scan.items.filter(BatchPlanner.needsJudging).count
+        let batches = BatchPlanner.batches(items: scanned, judged: judged)
+        let total = scanned.filter(BatchPlanner.needsJudging).count
         guard let batch = batches.first else {
             store.clearPendingBatch()
-            return "DONE. All \(total) items of \(store.year) are marked: \(Self.tally(marks))."
+            return "DONE. All \(total) items of \(store.period.title) are marked: \(Self.tally(marks))."
         }
-        let byId = Dictionary(uniqueKeysWithValues: scan.items.map { ($0.id, $0) })
+        let byId = Dictionary(uniqueKeysWithValues: scanned.map { ($0.id, $0) })
         let items = batch.compactMap { byId[$0] }
         // A new name per batch, so a cached image is never mistaken for this one.
         let sheet = store.sheets.appendingPathComponent("sheet-\(batch.first!)-\(batch.count).jpg")
@@ -40,9 +47,9 @@ public struct FilterCommands: Sendable {
         try SheetRenderer.render(items: items, store: store, to: sheet)
         try store.save(pendingBatch: batch)
 
-        let done = judged.intersection(scan.items.filter(BatchPlanner.needsJudging).map(\.id)).count
+        let done = judged.intersection(scanned.filter(BatchPlanner.needsJudging).map(\.id)).count
         return [
-            "Year \(store.year): \(done) of \(total) marked, \(batches.count) batches left.",
+            "\(store.period.title): \(done) of \(total) marked, \(batches.count) batches left.",
             Self.rules,
             LessonStore.summary(try lessons.all()),
             "SHEET (read this image): \(sheet.path)",
@@ -50,21 +57,27 @@ public struct FilterCommands: Sendable {
                 + (items.contains { $0.kind == .video } ? " (video frames: \(store.frames.path)/<id>.jpg)" : ""),
             "ITEMS:",
             items.map(Self.describe).joined(separator: "\n"),
-            "Then run: ./clean mark \(store.year) '<the JSON on one line>'. It prints the next batch.",
+            "Then run: ./clean mark \(store.period) '<the JSON on one line>'. It prints the next batch.",
         ].filter { !$0.isEmpty }.joined(separator: "\n\n")
     }
 
     /// Records the marks of the pending batch. Rejects the whole batch when anything is off.
     public func mark(_ json: Data) throws -> String {
-        guard let scan = try store.scan() else { throw FilterError.notScanned(store.year) }
+        guard let scan = try store.scan() else { throw FilterError.notScanned(store.period) }
         guard let batch = try store.pendingBatch() else { throw FilterError.noPendingBatch }
         let submission = try JSON.decoder.decode(MarkSubmission.self, from: json)
-        let existing = try store.marks()
-        let marks = try MarkValidator.marks(
-            from: submission, batch: batch,
-            items: Dictionary(uniqueKeysWithValues: scan.items.map { ($0.id, $0) }), existing: existing)
-        let new = Set(marks.map(\.id))
-        try store.save(marks: existing.filter { !new.contains($0.id) } + marks)
+        let items = Dictionary(uniqueKeysWithValues: scan.items.map { ($0.id, $0) })
+        var marks: [Mark] = []
+        try store.updateMarks { existing in
+            marks = try MarkValidator.marks(from: submission, batch: batch, items: items, existing: existing)
+            // A session for the year and one for a month can draw the same items. The first mark stays, because it
+            // may already be reviewed. Items whose keeper turned out not to stay are shown again in a later batch.
+            let earlier = Dictionary(existing.map { ($0.id, $0.verdict) }, uniquingKeysWith: { $1 })
+            marks = marks.filter { mark in
+                earlier[mark.id] == nil && (mark.keeper.flatMap { earlier[$0] } ?? .keep) == .keep
+            }
+            return existing + marks
+        }
         store.clearPendingBatch()
         return "Saved \(marks.count) marks: \(Self.tally(marks))."
     }

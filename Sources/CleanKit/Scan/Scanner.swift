@@ -18,7 +18,7 @@ public enum ScanError: LocalizedError {
     }
 }
 
-/// Reads one year: saves previews, scores them and groups similar shots.
+/// Reads one year or month: saves previews, scores them and groups similar shots.
 public struct Scanner: Sendable {
     public static let previewPixels = 1024
     static let minimumFreeBytes = 8_000_000_000
@@ -32,12 +32,15 @@ public struct Scanner: Sendable {
         self.library = library; self.store = store
     }
 
+    /// Returns the items of the period. What was scanned of the rest of the year stays as it is.
     @discardableResult
-    public func run(progress: @escaping @Sendable (ScanProgress) -> Void) async throws -> YearScan {
+    public func run(progress: @escaping @Sendable (ScanProgress) -> Void) async throws -> [Item] {
         try store.prepare()
         progress(ScanProgress(step: "Reading library", done: 0, total: 0))
-        let assets = try await library.assets(year: store.year)
-        let numbers = Self.numbers(for: assets, known: try store.numbers())
+        let assets = try await library.assets(in: store.period)
+        let before = try store.scan()?.items ?? []
+        let known = Dictionary(before.map { ($0.localId, $0.id) }, uniquingKeysWith: { $1 })
+        let numbers = Self.numbers(for: assets, known: known.merging(try store.numbers()) { $1 })
         try store.save(numbers: numbers)
 
         let readable = try await savePreviews(assets, numbers: numbers, progress: progress)
@@ -47,10 +50,12 @@ public struct Scanner: Sendable {
 
         progress(ScanProgress(step: "Grouping similar shots", done: 0, total: 0))
         let groups = SimilarityGrouper.groups(assets: photoAssets, features: results.mapValues(\.features))
-        let scan = YearScan(year: store.year, scannedAt: Date(), items: Self.items(
-            assets, numbers: numbers, readable: readable, results: results, groups: groups))
-        try store.save(scan: scan)
-        return scan
+        let others = Self.outside(store.period, items: before, scanned: Set(assets.map(\.localId)))
+        let items = Self.items(assets, numbers: numbers, readable: readable, results: results, groups: groups,
+                               firstGroup: (others.compactMap(\.group).max() ?? 0) + 1)
+        try store.save(scan: YearScan(year: store.year, scannedAt: Date(),
+                                      items: (others + items).sorted { ($0.date, $0.id) < ($1.date, $1.id) }))
+        return items
     }
 
     // MARK: - Steps
@@ -123,12 +128,20 @@ public struct Scanner: Sendable {
         return known.merging(zip(new, first...)) { old, _ in old }
     }
 
+    /// Items of the year that scanning `period` does not replace.
+    static func outside(_ period: Period, items: [Item], scanned: Set<String>) -> [Item] {
+        guard let month = period.month else { return [] }
+        return items.filter {
+            Calendar.current.component(.month, from: $0.date) != month && !scanned.contains($0.localId)
+        }
+    }
+
     static func items(
         _ assets: [SourceAsset], numbers: [String: Int], readable: Set<String>,
-        results: [String: Analyzer.Result], groups: [[String]]
+        results: [String: Analyzer.Result], groups: [[String]], firstGroup: Int = 1
     ) -> [Item] {
         let groupOf = Dictionary(uniqueKeysWithValues: groups.enumerated().flatMap { index, ids in
-            ids.map { ($0, index + 1) }
+            ids.map { ($0, index + firstGroup) }
         })
         let best = Set(groups.compactMap(\.first))
         return assets.map { asset in

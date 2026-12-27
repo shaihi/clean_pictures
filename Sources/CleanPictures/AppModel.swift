@@ -1,16 +1,27 @@
 import AppKit
 import CleanKit
 
+/// One year with its months.
+struct YearSection: Identifiable, Equatable {
+    let year: PeriodStatus
+    let months: [PeriodStatus]
+    var id: Period { year.period }
+}
+
 /// State of the window. Refreshes regularly because marking happens in another process.
 @MainActor
 final class AppModel: ObservableObject {
-    @Published private(set) var years: [YearStatus] = []
+    /// Newest year first; the months of a year in calendar order.
+    @Published private(set) var sections: [YearSection] = []
     @Published private(set) var job: Job?
+    @Published private(set) var isLoading = true
     @Published var problem: String?
 
     private let project: Project
     private let engine: Engine
     private var address: ServerAddress?
+    /// The outcome the user has closed.
+    private var dismissed: Job?
 
     init(project: Project) {
         self.project = project
@@ -21,7 +32,8 @@ final class AppModel: ObservableObject {
 
     func start() async {
         await attempt { self.address = try await LocalServer(engine: self.engine, page: self.project.reviewPage()).start() }
-        await attempt { try await self.engine.refreshCounts() }
+        await reloadLibrary()
+        isLoading = false
         while !Task.isCancelled {
             await refresh()
             try? await Task.sleep(for: .seconds(1))
@@ -30,20 +42,33 @@ final class AppModel: ObservableObject {
 
     func reloadLibrary() async { await attempt { try await self.engine.refreshCounts() } }
 
-    func scan(_ year: Int) async { await attempt { _ = try await self.engine.scan(year) } }
+    func scan(_ period: Period) async { await attempt { _ = try await self.engine.scan(period) } }
 
-    func delete(_ year: Int) async { await attempt { _ = try await self.engine.delete(year) } }
+    func delete(_ period: Period) async { await attempt { _ = try await self.engine.delete(period) } }
 
-    func filter(_ year: Int) async { await attempt { try FilterSession(project: self.project, year: year).open() } }
+    func filter(_ period: Period) async {
+        await attempt { try FilterSession(project: self.project, period: period).open() }
+    }
 
-    func review(_ year: Int) {
+    func review(_ period: Period) {
         guard let address else { return }
-        NSWorkspace.shared.open(address.reviewURL(year: year))
+        NSWorkspace.shared.open(address.reviewURL(period))
+    }
+
+    func dismissJob() {
+        dismissed = job
+        job = nil
     }
 
     private func refresh() async {
-        job = await engine.job
-        if let current = try? await engine.overview(), current != years { years = current }
+        let latest = await engine.job
+        let shown = latest == dismissed ? nil : latest
+        if shown != job { job = shown }
+        guard let statuses = try? await engine.overview() else { return }
+        let months = Dictionary(grouping: statuses.filter { $0.period.month != nil }, by: \.period.wholeYear)
+        let current = statuses.filter { $0.period.month == nil }.reversed()
+            .map { YearSection(year: $0, months: months[$0.period] ?? []) }
+        if current != sections { sections = current }
     }
 
     private func attempt(_ work: @escaping () async throws -> Void) async {

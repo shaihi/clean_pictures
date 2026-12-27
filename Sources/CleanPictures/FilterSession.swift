@@ -1,17 +1,17 @@
 import AppKit
 import CleanKit
 
-/// Opens Terminal with an Opus session that marks one year. It runs as an ordinary interactive
+/// Opens Terminal with an Opus session that marks one year or month. It runs as an ordinary interactive
 /// session, so it uses the Claude subscription.
 struct FilterSession {
     let project: Project
-    let year: Int
+    let period: Period
 
     func open() throws {
         if project.isInstalled, let executable = Bundle.main.executableURL {
             try Installation.writeCommand(in: project.root, executable: executable)
         }
-        let file = project.data.appendingPathComponent("filter-\(year).command")
+        let file = project.data.appendingPathComponent("filter-\(period).command")
         try FileManager.default.createDirectory(at: project.data, withIntermediateDirectories: true)
         try Data(script.utf8).write(to: file, options: .atomic)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)
@@ -20,15 +20,15 @@ struct FilterSession {
 
     private var prompt: String {
         """
-        Mark the photos and videos of \(year). Run `./clean next \(year)`, read the sheet it names, \
+        Mark the photos and videos of \(period). Run `./clean next \(period)`, read the sheet it names, \
         judge every item by the rules it prints, and record the marks with \
-        `./clean mark \(year) '<the JSON on one line>'`, which prints the next batch. \
+        `./clean mark \(period) '<the JSON on one line>'`, which prints the next batch. \
         Run one command per call, exactly in this form. Repeat until it prints DONE, then give a three-line summary. Do not ask questions and do not stop early. \
         If `mark` reports a problem, fix the JSON and send the batch again. You only mark; you never delete.
         """
     }
 
-    /// The session may read pictures and run the two filter commands of this year, nothing else.
+    /// The session may read pictures and run the two filter commands of this period, nothing else.
     var script: String {
         """
         #!/bin/bash
@@ -46,10 +46,10 @@ struct FilterSession {
           exit 1
         fi
         exec "$claude" \(quoted(prompt)) \\
-          --model claude-opus-5-6 --effort high --name \(quoted("Filter \(year)")) \\
+          --model claude-opus-5-6 --effort high --name \(quoted("Filter \(period)")) \\
           --setting-sources project --strict-mcp-config --permission-mode dontAsk \\
           --tools Bash Read \\
-          --allowedTools \(quoted("Bash(./clean next \(year))")) \(quoted("Bash(./clean mark \(year) *)"))
+          --allowedTools \(quoted("Bash(./clean next \(period))")) \(quoted("Bash(./clean mark \(period) *)"))
 
         """
     }

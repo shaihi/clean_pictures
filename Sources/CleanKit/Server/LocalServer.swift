@@ -6,8 +6,8 @@ public struct ServerAddress: Codable, Sendable {
     public let port: UInt16
     public let token: String
 
-    public func reviewURL(year: Int) -> URL {
-        URL(string: "http://127.0.0.1:\(port)/review?year=\(year)&t=\(token)")!
+    public func reviewURL(_ period: Period) -> URL {
+        URL(string: "http://127.0.0.1:\(port)/review?period=\(period)&t=\(token)")!
     }
 
     static func file(in dataDirectory: URL) -> URL { dataDirectory.appendingPathComponent("server.json") }

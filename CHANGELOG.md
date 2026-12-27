@@ -2,6 +2,13 @@
 
 Versions follow [semantic versioning](https://semver.org).
 
+## 0.10.0 - 2026-12-27
+
+- Work by year or by month. Both use the same record, so a finished month counts for its year.
+- New app window: totals for the library, the progress of every year or month, and one button for the next step.
+- New review page layout: the filename, reason and date are below each picture instead of on top of it.
+- A picture that became a favorite after it was marked no longer waits for a review.
+
 ## 0.9.0 - 2026-12-27
 
 First public version.

@@ -24,17 +24,21 @@ public struct ReviewModel: Encodable, Sendable {
         public let cards: [Card]
     }
 
-    public let year: Int
+    public let period: Period
+    public let title: String
     public let groups: [Group]
     public let approvedAt: Date?
 
     public static let pageSize = 12
     static let maybeTitle = "Maybe: Opus was not sure"
 
-    public init(scan: YearScan, marks: [Mark], decisions: [Decision], deleted: Set<Int>, approvedAt: Date?) {
-        year = scan.year
+    /// - Parameter marks: only those of the period; the items may be those of the whole year.
+    public init(period: Period, items scanned: [Item], marks: [Mark], decisions: [Decision], deleted: Set<Int>,
+                approvedAt: Date?) {
+        self.period = period
+        title = period.title
         self.approvedAt = approvedAt
-        let items = Dictionary(uniqueKeysWithValues: scan.items.map { ($0.id, $0) })
+        let items = Dictionary(uniqueKeysWithValues: scanned.map { ($0.id, $0) })
         let marksById = Dictionary(marks.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
         let decided = Dictionary(uniqueKeysWithValues: decisions.map { ($0.id, $0.delete) })
         func card(_ id: Int) -> Card? {
@@ -96,13 +100,15 @@ public struct ReviewCommands: Sendable {
     public init(store: YearStore, lessons: LessonStore) { self.store = store; self.lessons = lessons }
 
     public func model() throws -> ReviewModel {
-        guard let scan = try store.scan() else { throw FilterError.notScanned(store.year) }
-        return ReviewModel(scan: scan, marks: try store.marks(), decisions: try store.decisions(),
+        guard let scan = try store.scan() else { throw FilterError.notScanned(store.period) }
+        let members = try store.members()
+        return ReviewModel(period: store.period, items: scan.items, marks: try store.marks().filter { members.contains($0.id) },
+                           decisions: try store.decisions(),
                            deleted: Set(try store.deletions().map(\.id)), approvedAt: try store.approval()?.approvedAt)
     }
 
     public func decide(_ new: [Decision]) throws {
-        try store.removeApproval()
+        try revokeApproval(of: Set(new.map(\.id)))
         let locked = Set(try store.scan()?.items.filter(\.isLocked).map(\.id) ?? [])
         let allowed = new.filter { !($0.delete && locked.contains($0.id)) }
         let ids = Set(allowed.map(\.id))
@@ -110,21 +116,34 @@ public struct ReviewCommands: Sendable {
     }
 
     public func undecide(_ ids: Set<Int>) throws {
-        try store.removeApproval()
+        try revokeApproval(of: ids)
         try store.save(decisions: try store.decisions().filter { !ids.contains($0.id) })
+    }
+
+    /// Changing one choice cancels the approval of the whole period it was changed in, and of nothing else.
+    private func revokeApproval(of changed: Set<Int>) throws {
+        guard let approval = try store.approval() else { return }
+        let revoked = try store.members().union(changed)
+        let rest = approval.decisions.filter { !revoked.contains($0.id) }
+        if store.period.month == nil || rest.isEmpty { return try store.removeApproval() }
+        try store.save(approval: Approval(approvedAt: approval.approvedAt, decisions: rest))
     }
 
     /// Freezes the current choices as the list to delete. Deletes nothing.
     /// - Parameter seen: the items the page shows as deleted; anything else is refused.
     public func approve(seen: Set<Int>, now: Date = Date()) throws -> Approval {
-        let decisions = try store.decisions()
+        let members = try store.members()
+        let all = try store.decisions()
+        let decisions = all.filter { members.contains($0.id) }
         let gone = Set(try store.deletions().map(\.id))
         guard Set(decisions.filter(\.delete).map(\.id)).subtracting(gone) == seen else { throw ReviewError.outdated }
         let approval = Approval(approvedAt: now, decisions: decisions)
-        try store.save(approval: approval)
+        // Approvals of other months stay.
+        let others = try store.approval()?.decisions.filter { !members.contains($0.id) } ?? []
+        try store.save(approval: Approval(approvedAt: now, decisions: others + decisions))
         let marks = try store.marks()
         try lessons.replace(year: store.year,
-                            with: LessonStore.lessons(year: store.year, marks: marks, decisions: decisions))
+                            with: LessonStore.lessons(year: store.year, marks: marks, decisions: all))
         return approval
     }
 }

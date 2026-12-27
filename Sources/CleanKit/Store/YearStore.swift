@@ -1,18 +1,27 @@
 import Foundation
 
-/// Files of one year: `data/<year>/`. JSON records stay; previews are removed when the year is done.
+/// Files of one year: `data/<year>/`. JSON records stay; previews are removed when their period is done.
+/// A month uses the files of its year, so work done by month counts for the year and the other way round.
 public struct YearStore: Sendable {
-    public let year: Int
+    public let period: Period
     public let root: URL
+    public var year: Int { period.year }
 
-    public init(dataDirectory: URL, year: Int) {
-        self.year = year
-        self.root = dataDirectory.appendingPathComponent(String(year), isDirectory: true)
+    public init(dataDirectory: URL, period: Period) {
+        self.period = period
+        self.root = dataDirectory.appendingPathComponent(String(period.year), isDirectory: true)
+    }
+
+    /// Numbers of the items that belong to this period, including deleted ones.
+    public func members() throws -> Set<Int> {
+        MonthIndex(items: try scan()?.items ?? [], marks: try marks(), deletions: try deletions()).ids(in: period.month)
     }
 
     public var previews: URL { root.appendingPathComponent("previews", isDirectory: true) }
     public var frames: URL { root.appendingPathComponent("frames", isDirectory: true) }
-    public var sheets: URL { root.appendingPathComponent("sheets", isDirectory: true) }
+    private var allSheets: URL { root.appendingPathComponent("sheets", isDirectory: true) }
+    /// One folder per period, because sessions for different months can run at the same time.
+    public var sheets: URL { allSheets.appendingPathComponent(period.description, isDirectory: true) }
     public var media: URL { root.appendingPathComponent("media", isDirectory: true) }
 
     public func preview(_ id: Int) -> URL { previews.appendingPathComponent("\(id).jpg") }
@@ -34,10 +43,15 @@ public struct YearStore: Sendable {
 
     public func marks() throws -> [Mark] { try load("marks.json") ?? [] }
     public func save(marks: [Mark]) throws { try write(marks, "marks.json") }
+    /// Changes the marks while no other session can, because each session is a process of its own.
+    public func updateMarks(_ change: ([Mark]) throws -> [Mark]) throws {
+        try locked { try save(marks: try change(try marks())) }
+    }
 
-    public func pendingBatch() throws -> [Int]? { try load("pending.json") }
-    public func save(pendingBatch: [Int]) throws { try write(pendingBatch, "pending.json") }
-    public func clearPendingBatch() { try? FileManager.default.removeItem(at: file("pending.json")) }
+    private var pendingName: String { period.month.map { String(format: "pending-%02d.json", $0) } ?? "pending.json" }
+    public func pendingBatch() throws -> [Int]? { try load(pendingName) }
+    public func save(pendingBatch: [Int]) throws { try write(pendingBatch, pendingName) }
+    public func clearPendingBatch() { try? FileManager.default.removeItem(at: file(pendingName)) }
 
     public func decisions() throws -> [Decision] { try load("decisions.json") ?? [] }
     public func save(decisions: [Decision]) throws { try write(decisions, "decisions.json") }
@@ -56,9 +70,20 @@ public struct YearStore: Sendable {
         try write(try deletions() + new, "deleted.json")
     }
 
-    /// Removes the images but keeps every record.
+    /// Removes the images of the period but keeps every record.
     public func removeImages() throws {
-        for directory in [previews, frames, sheets, media]
+        guard period.month == nil else {
+            let names = try members().map(String.init)
+            let files = names.flatMap { name in
+                [previews, frames, media].map { $0.appendingPathComponent("\(name).jpg") }
+                    + [media.appendingPathComponent("\(name).mp4")]
+            }
+            for file in files + [sheets] where FileManager.default.fileExists(atPath: file.path) {
+                try FileManager.default.removeItem(at: file)
+            }
+            return
+        }
+        for directory in [previews, frames, allSheets, media]
         where FileManager.default.fileExists(atPath: directory.path) {
             try FileManager.default.removeItem(at: directory)
         }
@@ -72,6 +97,16 @@ public struct YearStore: Sendable {
         let url = file(name)
         guard FileManager.default.fileExists(atPath: url.path) else { return nil }
         return try JSON.decoder.decode(T.self, from: Data(contentsOf: url))
+    }
+
+    private func locked<T>(_ work: () throws -> T) throws -> T {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let descriptor = open(file(".lock").path, O_CREAT | O_RDWR, 0o600)
+        guard descriptor >= 0 else { throw CocoaError(.fileWriteUnknown) }
+        // Closing also releases the lock.
+        defer { close(descriptor) }
+        guard flock(descriptor, LOCK_EX) == 0 else { throw CocoaError(.fileLocking) }
+        return try work()
     }
 
     private func write<T: Encodable>(_ value: T, _ name: String) throws {

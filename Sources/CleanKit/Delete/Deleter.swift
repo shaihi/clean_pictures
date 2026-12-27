@@ -8,10 +8,10 @@ public struct DeletionReport: Codable, Sendable {
 }
 
 public enum DeletionError: LocalizedError {
-    case notApproved(Int)
+    case notApproved(Period)
     public var errorDescription: String? {
         switch self {
-        case .notApproved(let year): "Nothing is approved for \(year). Review it and press Approve first."
+        case .notApproved(let period): "Nothing is approved for \(period.title). Review it and press Approve first."
         }
     }
 }
@@ -26,12 +26,16 @@ public struct Deleter: Sendable {
     public init(library: any PhotoLibrary, store: YearStore) { self.library = library; self.store = store }
 
     public func plan() async throws -> DeletionPlan {
-        guard let approval = try store.approval(), let scan = try store.scan() else {
-            throw DeletionError.notApproved(store.year)
-        }
+        let members = try store.members()
+        guard let approval = try store.approval(), let scan = try store.scan(),
+              approval.decisions.contains(where: { members.contains($0.id) })
+        else { throw DeletionError.notApproved(store.period) }
         let done = Set(try store.deletions().map(\.id))
-        let pending = Approval(approvedAt: approval.approvedAt,
-                               decisions: approval.decisions.filter { $0.delete && !done.contains($0.id) })
+        // Changing a choice cancels its approval; comparing them again makes sure of it.
+        let current = Dictionary(try store.decisions().map { ($0.id, $0) }, uniquingKeysWith: { $1 })
+        let pending = Approval(approvedAt: approval.approvedAt, decisions: approval.decisions.filter {
+            $0.delete && members.contains($0.id) && !done.contains($0.id) && current[$0.id] == $0
+        })
         let marks = try store.marks()
         let byId = Dictionary(uniqueKeysWithValues: scan.items.map { ($0.id, $0) })
         let involved = Set(pending.decisions.map(\.id)).union(marks.compactMap(\.keeper))
@@ -72,11 +76,9 @@ public struct Deleter: Sendable {
                        stopped: stopped)
     }
 
-    /// Previews go once every item is marked and every mark has been reviewed.
+    /// Previews go once everything is marked and reviewed, and no choice is still waiting for approval.
     private func removeImagesIfFinished() throws {
-        guard try YearStatus(store: store).isFiltered else { return }
-        let decided = Set(try store.decisions().map(\.id))
-        let open = try store.marks().filter { $0.verdict != .keep && !decided.contains($0.id) }
-        if open.isEmpty { try store.removeImages() }
+        guard let status = try PeriodStatus.all(store).first(where: { $0.period == store.period }) else { return }
+        if status.isFiltered && status.leftToReview == 0 && status.chosen == 0 { try store.removeImages() }
     }
 }

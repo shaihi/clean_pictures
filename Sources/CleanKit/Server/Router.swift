@@ -8,8 +8,8 @@ actor Router {
     private var port: UInt16 = 0
     /// Videos being prepared, so that asking twice does not export twice.
     private var exports: [URL: Task<Void, Error>] = [:]
-    /// Years whose videos are being fetched ahead of the review.
-    private var fetching: [Int: Task<Void, Never>] = [:]
+    /// Periods whose videos are being fetched ahead of the review.
+    private var fetching: [Period: Task<Void, Never>] = [:]
     private static let parallelFetches = 3
 
     init(engine: Engine, page: Data, token: String) {
@@ -18,10 +18,10 @@ actor Router {
 
     func setPort(_ port: UInt16) { self.port = port }
 
-    private struct YearBody: Decodable { let year: Int }
-    private struct DecideBody: Decodable { let year: Int; let decisions: [Decision] }
-    private struct ApproveBody: Decodable { let year: Int; let delete: [Int] }
-    private struct UndecideBody: Decodable { let year: Int; let ids: [Int] }
+    private struct PeriodBody: Decodable { let period: Period }
+    private struct DecideBody: Decodable { let period: Period; let decisions: [Decision] }
+    private struct ApproveBody: Decodable { let period: Period; let delete: [Int] }
+    private struct UndecideBody: Decodable { let period: Period; let ids: [Int] }
 
     func respond(to request: HTTPRequest) async -> HTTPResponse {
         // The host check stops other websites from reaching this server through a rebound name.
@@ -44,7 +44,7 @@ actor Router {
         case ("GET", "/review"):
             return HTTPResponse(type: "text/html; charset=utf-8", headers: ["Cache-Control": "no-store"], body: page)
         case ("GET", "/api/review"):
-            let model = try review(try year(request)).model()
+            let model = try review(try period(request)).model()
             fetchVideos(of: model)
             return try .json(model)
         case ("GET", "/api/names"):
@@ -55,20 +55,20 @@ actor Router {
             return try await media(request)
         case ("POST", "/api/decide"):
             let body = try JSON.decoder.decode(DecideBody.self, from: request.body)
-            try review(body.year).decide(body.decisions)
+            try review(body.period).decide(body.decisions)
             return try .json(["ok": true])
         case ("POST", "/api/undecide"):
             let body = try JSON.decoder.decode(UndecideBody.self, from: request.body)
-            try review(body.year).undecide(Set(body.ids))
+            try review(body.period).undecide(Set(body.ids))
             return try .json(["ok": true])
         case ("POST", "/api/approve"):
             let body = try JSON.decoder.decode(ApproveBody.self, from: request.body)
-            let approval = try review(body.year).approve(seen: Set(body.delete))
+            let approval = try review(body.period).approve(seen: Set(body.delete))
             return try .json(["approved": body.delete.count, "total": approval.decisions.count])
         case ("POST", "/api/scan"):
-            return try .json(["message": try await engine.scan(try bodyYear(request))])
+            return try .json(["message": try await engine.scan(try bodyPeriod(request))])
         case ("POST", "/api/delete"):
-            return try .json(["message": try await engine.delete(try bodyYear(request))])
+            return try .json(["message": try await engine.delete(try bodyPeriod(request))])
         default:
             return .error(404, "Not found")
         }
@@ -77,7 +77,7 @@ actor Router {
     /// Original filenames by item number, for the items the page is showing.
     private func names(_ request: HTTPRequest) async throws -> [String: String] {
         let wanted = Set((request.query["ids"] ?? "").split(separator: ",").compactMap { Int($0) })
-        let items = try engine.store(try year(request)).scan()?.items.filter { wanted.contains($0.id) } ?? []
+        let items = try engine.store(try period(request)).scan()?.items.filter { wanted.contains($0.id) } ?? []
         let names = try await engine.library.filenames(items.map(\.localId))
         return Dictionary(uniqueKeysWithValues: items.compactMap { item in
             names[item.localId].map { (String(item.id), $0) }
@@ -85,7 +85,7 @@ actor Router {
     }
 
     private func media(_ request: HTTPRequest) async throws -> HTTPResponse {
-        let store = engine.store(try year(request))
+        let store = engine.store(try period(request))
         guard let id = request.query["id"].flatMap(Int.init),
               let item = try store.scan()?.items.first(where: { $0.id == id })
         else { return .error(404, "Unknown item") }
@@ -107,13 +107,13 @@ actor Router {
     /// Fetching a long video from iCloud can take minutes, so all of them are fetched as soon as the
     /// review opens, those still to review first. A video on screen is asked for separately and does not wait.
     private func fetchVideos(of model: ReviewModel) {
-        guard fetching[model.year] == nil else { return }
-        let store = engine.store(model.year)
+        guard fetching[model.period] == nil else { return }
+        let store = engine.store(model.period)
         let cards = model.groups.flatMap(\.cards).filter(\.video)
         let ids = (cards.filter { $0.decided == nil } + cards.filter { $0.decided != nil }).map(\.id)
         guard !ids.isEmpty, let scan = try? store.scan() else { return }
         let items = Dictionary(uniqueKeysWithValues: scan.items.map { ($0.id, $0) })
-        fetching[model.year] = Task {
+        fetching[model.period] = Task {
             await withTaskGroup(of: Void.self) { group in
                 var waiting = ids.compactMap { items[$0] }.makeIterator()
                 for _ in 0..<Self.parallelFetches {
@@ -124,7 +124,7 @@ actor Router {
                 }
             }
             // Opening the page again retries whatever failed.
-            fetching[model.year] = nil
+            fetching[model.period] = nil
         }
     }
 
@@ -163,18 +163,18 @@ actor Router {
         try await task.value
     }
 
-    private func review(_ year: Int) -> ReviewCommands {
-        ReviewCommands(store: engine.store(year), lessons: engine.lessons)
+    private func review(_ period: Period) -> ReviewCommands {
+        ReviewCommands(store: engine.store(period), lessons: engine.lessons)
     }
 
-    private func year(_ request: HTTPRequest) throws -> Int {
-        guard let year = request.query["year"].flatMap(Int.init) else {
-            throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "year"))
+    private func period(_ request: HTTPRequest) throws -> Period {
+        guard let period = request.query["period"].flatMap(Period.init) else {
+            throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "period"))
         }
-        return year
+        return period
     }
 
-    private func bodyYear(_ request: HTTPRequest) throws -> Int {
-        try JSON.decoder.decode(YearBody.self, from: request.body).year
+    private func bodyPeriod(_ request: HTTPRequest) throws -> Period {
+        try JSON.decoder.decode(PeriodBody.self, from: request.body).period
     }
 }
