@@ -59,15 +59,20 @@ struct Subprocess: Sendable {
     }
 
     /// Starting and stopping can happen on different threads at the same moment.
-    private final class Running: @unchecked Sendable {
+    final class Running: @unchecked Sendable {
         private let process: Process
+        /// Seconds between the polite request and the end.
+        private let grace: TimeInterval
         private let lock = NSLock()
         private var stopped = false
         private var late = false
 
         var timedOut: Bool { lock.withLock { late } }
 
-        init(_ process: Process) { self.process = process }
+        init(_ process: Process, grace: TimeInterval = 2) {
+            self.process = process
+            self.grace = grace
+        }
 
         func start() throws {
             try lock.withLock {
@@ -79,20 +84,26 @@ struct Subprocess: Sendable {
         func stop(timedOut: Bool = false) {
             lock.withLock {
                 stopped = true
-                guard process.isRunning else { return }
+                guard isAlive else { return }
                 late = timedOut
                 send(SIGTERM)
             }
             // An interactive shell ignores the polite request.
-            DispatchQueue.global().asyncAfter(deadline: .now() + 2) { [self] in
-                lock.withLock { if process.isRunning { send(SIGKILL) } }
+            DispatchQueue.global().asyncAfter(deadline: .now() + grace) { [self] in
+                lock.withLock { if isAlive { send(SIGKILL) } }
             }
+        }
+
+        /// Also when only something it started is left, which can outlive it by ignoring the polite request.
+        private var isAlive: Bool {
+            let id = process.processIdentifier
+            return process.isRunning || (id > 0 && kill(-id, 0) == 0)
         }
 
         /// To the whole group, so that a download started by a script ends too.
         private func send(_ signal: Int32) {
             let id = process.processIdentifier
-            kill(getpgid(id) == id ? -id : id, signal)
+            if kill(-id, signal) != 0 { kill(id, signal) }
         }
     }
 }

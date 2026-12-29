@@ -10,10 +10,10 @@ if arguments.first.map({ $0.hasPrefix("-") }) ?? true {
     Task.detached {
         let project = Project.current()
         guard arguments.first == "serve" else { exit(await CommandLineTool(project: project).run(arguments)) }
-        // The review page without a window, for tests.
+        // The pages without a window, for tests.
         do {
             let engine = Engine(library: project.library, dataDirectory: project.data)
-            let address = try await LocalServer(engine: engine, page: project.reviewPage()).start()
+            let address = try await LocalServer(engine: engine, pages: project.pages()).start()
             print("Serving on port \(address.port)")
         } catch {
             print(error.localizedDescription)

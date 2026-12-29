@@ -1,0 +1,12 @@
+{
+  "private": true,
+  "type": "module",
+  "description": "Makes docs/tutorial.gif and docs/promo.mp4. See make.sh.",
+  "dependencies": {
+    "@remotion/cli": "4.0.550",
+    "puppeteer-core": "24.43.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.550"
+  }
+}

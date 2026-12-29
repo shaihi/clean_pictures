@@ -32,6 +32,28 @@ final class FilterProgressTests: XCTestCase {
         }
     }
 
+    func testSaysTheClosingMessageOnce() throws {
+        var progress = FilterProgress(isDetailed: true)
+        _ = progress.line(for: #"{"type":"assistant","message":{"content":[{"type":"text","text":"I marked some."}]}}"#)
+        let end = try XCTUnwrap(progress.line(for: #"{"type":"result","is_error":false,"result":"I marked some."}"#))
+        XCTAssertFalse(end.contains("I marked some."))
+        XCTAssert(end.contains("press Resume"), end)
+    }
+
+    func testTellsMoreInTheApp() throws {
+        var progress = FilterProgress(isDetailed: true)
+        XCTAssertEqual(progress.line(for: try answer("Saved 2 marks: 1 keep, 1 delete, 0 maybe.\n\n2015: 2 of 9 marked, 1 batch left.")),
+                       "Saved 2 marks: 1 keep, 1 delete, 0 maybe.\n2015: 2 of 9 marked, 1 batch left.")
+        XCTAssertEqual(progress.line(for: try answer("Nothing was saved. Fix this and send it again:\nItem 3")), "Nothing was saved. Fix this and send it again:")
+        func event(_ part: String) -> String { #"{"type":"assistant","message":{"content":["# + part + "]}}" }
+        XCTAssertEqual(progress.line(for: event(#"{"type":"text","text":"The faces are close."}"#)), "The faces are close.")
+        XCTAssertEqual(progress.line(for: event(#"{"type":"tool_use","name":"Read","input":{"file_path":"/a/sheet-1-20.jpg"}}"#)), "Looking at the next photos")
+        XCTAssertEqual(progress.line(for: event(#"{"type":"tool_use","name":"Read","input":{"file_path":"/a/812.jpg"}}"#)), "Looking closer at 812")
+        XCTAssertNil(progress.line(for: event(#"{"type":"tool_use","name":"Read","input":{"file_path":"/a/README.md"}}"#)))
+        XCTAssertNil(progress.line(for: event(#"{"type":"tool_use","name":"Bash","input":{"command":"./clean next 2015"}}"#)))
+        XCTAssertNil(progress.line(for: event(#"{"type":"thinking","thinking":"Hm"}"#)))
+    }
+
     func testTellsAFinishedSessionFromOneThatStopped() throws {
         let end = #"{"type":"result","is_error":false,"result":"Marked it all."}"#
         var stopped = FilterProgress(), finished = FilterProgress()

@@ -2,6 +2,16 @@
 
 Versions follow [semantic versioning](https://semver.org).
 
+## 0.13.0 - 2026-12-29
+
+- Changing your mind in the review no longer means going through everything again. **Undo** takes back the groups you accepted, one by one, also after the page was closed. **Reviewed** lists the latest first, and the arrows go round from the last group to the first and back.
+- **Review hidden** is a new stage between Scan and Filter. Before anything is sent, the app looks on your Mac for nudity and other photos that could get your account blocked. A page then shows what is hidden and what will be sent. Click photos or drag over them to select, move them to the other side with one button, and undo with ⌘Z. Nothing is sent until you press Send. Hidden photos get no suggestion, and you decide about them in the review.
+- A simpler window: every year is one row with five icons and one button. Years that are done or not started take less room, and what waits for you comes first.
+- Claude can only open the pictures of the group it is judging, as was already so for GPT and Gemini.
+- Filtering runs inside the app instead of in a Terminal window. The bottom of the window shows what the model says, which photos it looks at and how far it is, with a Stop button.
+- While a year or month is being filtered, its button says so instead of offering Resume, and a second filter can't start by accident. Quitting during a scan, filter or deletion asks first.
+- A scan that was stopped shows how far it came and offers **Resume scan**. Before, the year looked as if it was never scanned.
+
 ## 0.12.0 - 2026-12-27
 
 - Choose who suggests what to delete: Claude Opus (as before, and still the default), GPT through Codex, or Gemini through the Antigravity CLI. The menu is at the top right. Each uses your own plan, and the app installs the program and opens the sign-in when needed.

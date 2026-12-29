@@ -11,6 +11,9 @@ enum VideoInstructions {
         return ([rules] + videos.map { "video \($0.id): \(picture($0))" }).joined(separator: "\n")
     }
 
+    /// Its name in the folder of a batch.
+    static func name(of video: Item) -> String { "video-\(video.id).jpg" }
+
     static func picture(of item: Item, store: YearStore) -> URL {
         let frames = store.framesSheet(item.id)
         return FileManager.default.fileExists(atPath: frames.path) ? frames : store.preview(item.id)

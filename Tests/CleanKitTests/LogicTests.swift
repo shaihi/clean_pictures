@@ -7,6 +7,14 @@ func makeItem(_ id: Int, group: Int? = nil, favorite: Bool = false, edited: Bool
          isFavorite: favorite, isEdited: edited, albums: albums, hasPreview: preview, group: group)
 }
 
+extension YearStore {
+    /// As if the user had continued on the check page with nothing hidden.
+    func passEverything() throws {
+        let ids = Set(try scan()?.items.map(\.id) ?? [])
+        try updatePrivacy { $0.passed.formUnion(ids) }
+    }
+}
+
 func byId(_ items: [Item]) -> [Int: Item] { Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) }) }
 
 final class BatchPlannerTests: XCTestCase {

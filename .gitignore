@@ -6,3 +6,6 @@ data/
 .claude/
 # Screenshots of the review page show private photos.
 /*.png
+/tools/video/node_modules
+/tools/video/package-lock.json
+__pycache__/

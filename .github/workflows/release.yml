@@ -6,7 +6,8 @@ permissions:
   contents: write
 jobs:
   release:
-    runs-on: macos-15
+    # Older versions of Xcode leave out the search for private photos with the model of macOS 27.
+    runs-on: xcode-27
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
@@ -14,6 +15,8 @@ jobs:
         run: test "$GITHUB_REF_NAME" = "v$(cat VERSION)"
       - run: swift test
       - run: ./build-app.sh --release
+      - name: Check that the full search for private photos is in the app
+        run: otool -arch arm64 -L "dist/Clean Pictures.app/Contents/MacOS/CleanPictures" | grep FoundationModels
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}

@@ -8,6 +8,7 @@ public enum FilterError: Error, Equatable, CustomStringConvertible {
     case noMarks(String)
     case noProgress
     case alreadyFiltering(Period)
+    case notChecked(Period)
     public var description: String {
         switch self {
         case .notScanned(let period): "\(period.title) has not been scanned yet."
@@ -17,6 +18,9 @@ public enum FilterError: Error, Equatable, CustomStringConvertible {
             "The assistant gave no marks for one group of photos. It said: \(answer)\n"
                 + "If it does not want to judge them, choose another assistant at the top right of Clean Pictures."
         case .alreadyFiltering(let period): "\(period.title) is already being filtered in another window."
+        case .notChecked(let period):
+            "\(period.title) has photos that were not checked for private ones, so nothing is sent. "
+                + "Press Review hidden in Clean Pictures first."
         case .noProgress: "The same photos came back after they were marked."
         }
     }
@@ -76,20 +80,39 @@ public struct FilterCommands: Sendable {
             store.clearPendingBatch()
             return summary
         case .batch(let batch):
+            try copyPictures(of: batch, to: store.sheets)
             try store.save(pendingBatch: batch.items.map(\.id))
-            return batch.text(sheet: batch.sheet.path, largerViews: "\(store.previews.path)/<id>.jpg",
-                       video: { VideoInstructions.picture(of: $0, store: store).path },
+            return batch.text(sheet: batch.sheet.path, largerViews: "\(store.sheets.path)/<id>.jpg",
+                       video: { store.sheets.appendingPathComponent(VideoInstructions.name(of: $0)).path },
                        ending: "Then run: ./clean mark \(store.period) '<the JSON on one line>'. It prints the next batch.")
         }
     }
 
-    /// Draws the next contact sheet in a folder.
+    func hidden(in batch: Batch) throws -> Set<Int> { try store.privacy().hidden.intersection(batch.items.map(\.id)) }
+
+    /// Copies the pictures of a batch next to its sheet. An assistant may open that folder and nothing else, so it
+    /// cannot see a photo that the user has hidden.
+    func copyPictures(of batch: Batch, to folder: URL) throws {
+        let files = FileManager.default
+        for item in batch.items where item.kind == .photo && files.fileExists(atPath: store.preview(item.id).path) {
+            try files.copyItem(at: store.preview(item.id), to: folder.appendingPathComponent("\(item.id).jpg"))
+        }
+        for video in VideoInstructions.videos(in: batch.items) {
+            try files.copyItem(at: VideoInstructions.picture(of: video, store: store),
+                               to: folder.appendingPathComponent(VideoInstructions.name(of: video)))
+        }
+    }
+
+    /// Draws the next contact sheet in a folder. Shows only what the user let through on the check page.
     func step(drawingIn folder: URL) throws -> FilterStep {
-        let scanned = try scannedItems()
-        guard !scanned.isEmpty else { throw FilterError.notScanned(store.period) }
+        let everything = try scannedItems()
+        guard !everything.isEmpty else { throw FilterError.notScanned(store.period) }
+        guard try PrivacyCheck(store: store).isDone() else { throw FilterError.notChecked(store.period) }
         let members = try store.members()
         let marks = try store.marks().filter { members.contains($0.id) }
         let judged = Set(marks.map(\.id))
+        let privacy = try store.privacy()
+        let scanned = everything.filter { judged.contains($0.id) || privacy.passed.contains($0.id) }
         let batches = BatchPlanner.batches(items: scanned, judged: judged)
         let total = scanned.filter(BatchPlanner.needsJudging).count
         guard let batch = batches.first else {

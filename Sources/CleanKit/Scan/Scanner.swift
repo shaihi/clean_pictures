@@ -42,6 +42,12 @@ public struct Scanner: Sendable {
         let known = Dictionary(before.map { ($0.localId, $0.id) }, uniquingKeysWith: { $1 })
         let numbers = Self.numbers(for: assets, known: known.merging(try store.numbers()) { $1 })
         try store.save(numbers: numbers)
+        // Another month can have an unfinished scan too, which is kept.
+        let started = try store.startedScan()
+        let own = Dictionary(uniqueKeysWithValues: assets.map {
+            (numbers[$0.localId]!, Calendar.current.component(.month, from: $0.date))
+        })
+        try store.save(startedScan: started.merging(own) { $1 })
 
         let readable = try await savePreviews(assets, numbers: numbers, progress: progress)
         let photoAssets = assets.filter { readable.contains($0.localId) }.map(Self.photoAsset)
@@ -55,6 +61,7 @@ public struct Scanner: Sendable {
                                firstGroup: (others.compactMap(\.group).max() ?? 0) + 1)
         try store.save(scan: YearScan(year: store.year, scannedAt: Date(),
                                       items: (others + items).sorted { ($0.date, $0.id) < ($1.date, $1.id) }))
+        try store.save(startedScan: started.filter { store.period.month != nil && $0.value != store.period.month && own[$0.key] == nil })
         return items
     }
 
@@ -85,6 +92,8 @@ public struct Scanner: Sendable {
             try ImageFile.save(image, to: preview, quality: Self.previewQuality)
             return true
         } catch {
+            // Stopping says nothing about the item.
+            try Task.checkCancellation()
             FileHandle.standardError.write(Data("Item \(number): \(error.localizedDescription)\n".utf8))
             return false
         }

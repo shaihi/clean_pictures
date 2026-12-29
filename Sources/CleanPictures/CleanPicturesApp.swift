@@ -2,13 +2,41 @@ import CleanKit
 import SwiftUI
 
 struct CleanPicturesApp: App {
+    @NSApplicationDelegateAdaptor private var closing: Closing
     @StateObject private var model = AppModel(project: .current())
 
     var body: some Scene {
         Window("Clean Pictures", id: "main") {
-            LibraryView(model: model).frame(minWidth: 700, minHeight: 440)
+            LibraryView(model: model).frame(minWidth: 800, minHeight: 440)
+                .onAppear { closing.model = model }
         }
-        .defaultSize(width: 880, height: 700)
+        .defaultSize(width: 960, height: 700)
+        // Opens at every start, also when it was closed during a filter and the app quit afterwards.
+        .defaultLaunchBehavior(.presented)
+        .restorationBehavior(.disabled)
+    }
+}
+
+/// A scan, filter or deletion ends with the app, so quitting asks first. Closing the window leaves it running.
+@MainActor
+private final class Closing: NSObject, NSApplicationDelegate {
+    var model: AppModel?
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { model?.work == nil }
+
+    func applicationShouldTerminate(_ app: NSApplication) -> NSApplication.TerminateReply {
+        guard let model, let work = model.work else { return .terminateNow }
+        let alert = NSAlert()
+        alert.messageText = "Stop \(work)?"
+        alert.informativeText = "What is finished is kept, and you can continue later."
+        alert.addButton(withTitle: "Quit")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
+        Task {
+            await model.endFilter()
+            app.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
     }
 }
 
@@ -32,10 +60,15 @@ struct LibraryView: View {
                 Banner(icon: "info.circle.fill", color: .accentColor, text: notice) { model.notice = nil }
             }
             InstallBanner(setup: model.setup)
-            if let job = model.job { JobBanner(job: job) { model.dismissJob() } }
+            // The rows show what runs; only the months have no row for a whole year.
+            if let job = model.job, !job.running || granularity == .months && job.period.month == nil {
+                JobBanner(job: job) { model.dismissJob() }
+            }
             content
+            if let run = model.filterRun { FilterPanel(run: run, model: model) }
         }
         .background(Color(nsColor: .windowBackgroundColor))
+        .animation(.default, value: model.orderedYears.map(\.id))
         .toolbar {
             ToolbarItem(placement: .principal) {
                 Picker("Show", selection: $granularity) {
@@ -55,7 +88,7 @@ struct LibraryView: View {
         .sheet(isPresented: Binding { model.waitingForSignIn != nil } set: { if !$0 { model.cancelSignIn() } }) {
             SignInSheet(setup: model.setup, signIn: { Task { await model.signIn() } }, close: model.cancelSignIn)
         }
-        .task { await model.start() }
+        .onAppear { model.start() }
         .task { await model.setup.check() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await model.setup.check() }
@@ -69,9 +102,9 @@ struct LibraryView: View {
         if !model.sections.isEmpty {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 10, pinnedViews: .sectionHeaders) {
-                    LibrarySummary(sections: model.sections, granularity: granularity)
+                    LibrarySummary(sections: model.sections)
                     if granularity == .years {
-                        ForEach(model.sections) { YearCard(status: $0.year, model: model) }
+                        ForEach(model.orderedYears) { YearCard(status: $0.year, model: model) }
                     } else {
                         ForEach(model.sections) { MonthsOfYear(section: $0, model: model) }
                     }
@@ -93,49 +126,43 @@ private struct AssistantMenu: View {
     @ObservedObject var setup: AssistantSetup
 
     var body: some View {
-        Picker("Filter with", selection: Binding { model.assistant } set: { choice in Task { await model.choose(choice) } }) {
-            ForEach(Assistant.allCases) { Text($0.title).tag($0) }
+        Menu {
+            Picker("Filter with", selection: Binding { model.assistant } set: { choice in Task { await model.choose(choice) } }) {
+                ForEach(Assistant.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            // A toolbar would show only the icon.
+            Label(model.assistant.model, systemImage: "sparkles").labelStyle(.titleAndIcon)
         }
-        .pickerStyle(.menu)
-        .disabled(setup.activity != nil || model.isOpeningFilter)
+        .disabled(setup.activity != nil || !model.canFilter)
         .help("Who suggests what to delete. Filter sends small versions of your photos to \(model.assistant.company).")
     }
 }
 
-/// Three figures about the whole library.
+/// The whole library in one line.
 private struct LibrarySummary: View {
     let sections: [YearSection]
-    let granularity: Granularity
 
     var body: some View {
         let years = sections.map(\.year)
-        let left = years.compactMap(\.inLibrary).reduce(0, +)
-        let videos = years.compactMap(\.videosInLibrary).reduce(0, +)
-        let deleted = years.map(\.deleted).reduce(0, +)
-        let periods = granularity == .years ? years : sections.flatMap(\.months)
-        let done = periods.filter { $0.stage == .done }.count
-        HStack(spacing: 10) {
-            Figure(value: left.formatted(), label: "\((left - videos).formatted()) photos, \(videos.formatted()) videos")
-            Figure(value: deleted.formatted(), label: "deleted so far" + share(deleted, of: left + deleted))
-            Figure(value: "\(done) of \(periods.count)", label: "\(granularity.rawValue) done")
+        let left = years.compactMap(\.inLibrary).reduce(0, +), deleted = years.map(\.deleted).reduce(0, +)
+        HStack(alignment: .firstTextBaseline, spacing: 18) {
+            Figure(value: left, label: "items")
+            if deleted > 0 { Figure(value: deleted, label: "deleted") }
         }
-        .padding(.bottom, 6)
-    }
-
-    private func share(_ part: Int, of total: Int) -> String {
-        part > 0 ? " (\((Double(part) / Double(total)).formatted(.percent.precision(.fractionLength(0...1)))))" : ""
+        .padding(.bottom, 4)
     }
 }
 
 private struct Figure: View {
-    let value: String
+    let value: Int
     let label: String
     var body: some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(value).font(.system(size: 22, weight: .semibold, design: .rounded)).monospacedDigit()
-            Text(label).font(.callout).foregroundStyle(.secondary)
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Text(value.formatted()).font(.system(size: 22, weight: .semibold, design: .rounded)).monospacedDigit()
+            Text(label).foregroundStyle(.secondary)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
 }

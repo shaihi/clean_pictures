@@ -13,8 +13,12 @@ public struct ReviewModel: Encodable, Sendable {
         public let verdict: Verdict
         public let note: String?
         public let confidence: Double?
+        /// Private, so no assistant has seen it.
+        public let hidden: Bool
         /// The user's saved choice, or nil when not reviewed yet.
         public let decided: Bool?
+        /// Grows with every choice, so the page can show the latest first and undo it.
+        public let order: Int?
     }
 
     public struct Group: Encodable, Sendable {
@@ -31,22 +35,26 @@ public struct ReviewModel: Encodable, Sendable {
 
     public static let pageSize = 12
     static let maybeTitle = "Maybe: Opus was not sure"
+    static let hiddenTitle = "Private: not sent, so there is no suggestion"
 
-    /// - Parameter marks: only those of the period; the items may be those of the whole year.
+    /// - Parameters:
+    ///   - marks: only those of the period; the items may be those of the whole year.
+    ///   - hidden: private items of the period.
     public init(period: Period, items scanned: [Item], marks: [Mark], decisions: [Decision], deleted: Set<Int>,
-                approvedAt: Date?) {
+                hidden: Set<Int> = [], approvedAt: Date?) {
         self.period = period
         title = period.title
         self.approvedAt = approvedAt
         let items = Dictionary(uniqueKeysWithValues: scanned.map { ($0.id, $0) })
         let marksById = Dictionary(marks.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
         let decided = Dictionary(uniqueKeysWithValues: decisions.map { ($0.id, $0.delete) })
+        let order = Dictionary(uniqueKeysWithValues: decisions.enumerated().map { ($1.id, $0) })
         func card(_ id: Int) -> Card? {
             guard let item = items[id], !deleted.contains(id) else { return nil }
             let mark = marksById[id]
             return Card(id: id, date: item.date, video: item.kind == .video, duration: item.duration,
-                        locked: item.isLocked, burst: item.burstCount, albums: item.albums, verdict: mark?.verdict ?? .keep,
-                        note: mark?.note, confidence: mark?.confidence, decided: decided[id])
+                        locked: item.isLocked, burst: item.burstCount, albums: item.albums, verdict: mark?.verdict ?? (hidden.contains(id) ? .maybe : .keep),
+                        note: mark?.note, confidence: mark?.confidence, hidden: mark == nil && hidden.contains(id), decided: decided[id], order: order[id])
         }
 
         let marked = marks.filter { $0.verdict != .keep && !deleted.contains($0.id) }
@@ -73,7 +81,13 @@ public struct ReviewModel: Encodable, Sendable {
                        key: reason.rawValue, title: reason.title, card: card)
         }
         let maybes = Self.pages(singles.filter { $0.verdict == .maybe }, key: "maybe", title: Self.maybeTitle, card: card)
-        groups = similar + byReason + maybes
+        let own = scanned.filter { hidden.contains($0.id) && marksById[$0.id] == nil && !$0.isLocked && !deleted.contains($0.id) }
+            .sorted { ($0.date, $0.id) < ($1.date, $1.id) }
+        let privates = stride(from: 0, to: own.count, by: Self.pageSize).map { start in
+            Group(id: "private-\(own[start].id)", section: Self.hiddenTitle, similar: false,
+                  cards: own[start..<min(start + Self.pageSize, own.count)].compactMap { card($0.id) })
+        }
+        groups = similar + byReason + maybes + privates
     }
 
     private static func pages(_ marks: [Mark], key: String, title: String, card: (Int) -> Card?) -> [Group] {
@@ -104,30 +118,19 @@ public struct ReviewCommands: Sendable {
         let members = try store.members()
         return ReviewModel(period: store.period, items: scan.items, marks: try store.marks().filter { members.contains($0.id) },
                            decisions: try store.decisions(),
-                           deleted: Set(try store.deletions().map(\.id)), approvedAt: try store.approval()?.approvedAt)
+                           deleted: Set(try store.deletions().map(\.id)),
+                           hidden: try store.privacy().hidden.intersection(members), approvedAt: try store.approval()?.approvedAt)
     }
 
     public func decide(_ new: [Decision]) throws {
-        try revokeApproval(of: Set(new.map(\.id)))
+        try store.revokeApproval(of: Set(new.map(\.id)))
         let locked = Set(try store.scan()?.items.filter(\.isLocked).map(\.id) ?? [])
         let allowed = new.filter { !($0.delete && locked.contains($0.id)) }
         let ids = Set(allowed.map(\.id))
         try store.save(decisions: try store.decisions().filter { !ids.contains($0.id) } + allowed)
     }
 
-    public func undecide(_ ids: Set<Int>) throws {
-        try revokeApproval(of: ids)
-        try store.save(decisions: try store.decisions().filter { !ids.contains($0.id) })
-    }
-
-    /// Changing one choice cancels the approval of the whole period it was changed in, and of nothing else.
-    private func revokeApproval(of changed: Set<Int>) throws {
-        guard let approval = try store.approval() else { return }
-        let revoked = try store.members().union(changed)
-        let rest = approval.decisions.filter { !revoked.contains($0.id) }
-        if store.period.month == nil || rest.isEmpty { return try store.removeApproval() }
-        try store.save(approval: Approval(approvedAt: approval.approvedAt, decisions: rest))
-    }
+    public func undecide(_ ids: Set<Int>) throws { try store.undecide(ids) }
 
     /// Freezes the current choices as the list to delete. Deletes nothing.
     /// - Parameter seen: the items the page shows as deleted; anything else is refused.
@@ -145,5 +148,21 @@ public struct ReviewCommands: Sendable {
         try lessons.replace(year: store.year,
                             with: LessonStore.lessons(year: store.year, marks: marks, decisions: all))
         return approval
+    }
+}
+
+extension YearStore {
+    func undecide(_ ids: Set<Int>) throws {
+        try revokeApproval(of: ids)
+        try save(decisions: try decisions().filter { !ids.contains($0.id) })
+    }
+
+    /// Changing one choice cancels the approval of the whole period it was changed in, and of nothing else.
+    fileprivate func revokeApproval(of changed: Set<Int>) throws {
+        guard let approval = try approval() else { return }
+        let revoked = try members().union(changed)
+        let rest = approval.decisions.filter { !revoked.contains($0.id) }
+        if period.month == nil || rest.isEmpty { return try removeApproval() }
+        try save(approval: Approval(approvedAt: approval.approvedAt, decisions: rest))
     }
 }

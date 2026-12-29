@@ -20,7 +20,7 @@ app="$folder/Clean Pictures.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$("${build[@]}" --show-bin-path)/CleanPictures" "$app/Contents/MacOS/"
-cp Sources/CleanKit/Web/review.html Resources/AppIcon.icns LICENSE "$app/Contents/Resources/"
+cp Sources/CleanKit/Web/*.html Resources/AppIcon.icns LICENSE "$app/Contents/Resources/"
 
 plist="$app/Contents/Info.plist"
 /usr/libexec/PlistBuddy \

@@ -45,6 +45,7 @@ final class MonthTests: XCTestCase {
         ]))
         try year.prepare()
         for id in 1...6 { try Data("x".utf8).write(to: year.preview(id)) }
+        try year.passEverything()
     }
 
     override func tearDown() { try? FileManager.default.removeItem(at: directory) }
@@ -237,6 +238,52 @@ final class MonthTests: XCTestCase {
         XCTAssertEqual(Set(items.map(\.id)).count, items.count)
     }
 
+    func testShowsAScanThatStopped() async throws {
+        let whole = Period(year: 2022), may = Period(year: 2022, month: 5), june = Period(year: 2022, month: 6)
+        let assets = [(5, 1), (5, 2), (5, 3), (6, 1)].map { (month: Int, day: Int) in
+            SourceAsset(localId: "\(month)-\(day)", date: Calendar.current.date(from: DateComponents(year: 2022, month: month, day: day))!,
+                        kind: .photo, width: 8, height: 8, duration: 0, isFavorite: false, isEdited: false, isScreenshot: false,
+                        isLive: false, burstId: nil, albums: [])
+        }
+        let counts = [may: ItemCount(photos: 3), june: ItemCount(photos: 1)]
+        func all() throws -> [PeriodStatus] { try PeriodStatus.all(store(whole), counts: counts) }
+        XCTAssertEqual(try all().map(\.headline), ["Not scanned", "Not scanned", "Not scanned"])
+
+        // The scan of May stops after two photos.
+        let library = FixedLibrary(assets: assets, stopsAfter: 2)
+        do {
+            _ = try await Scanner(library: library, store: store(may)).run { progress in
+                if progress.step == "Comparing shots" { XCTFail("must stop earlier") }
+            }
+            XCTFail("must stop")
+        } catch is CancellationError {}
+        XCTAssertEqual(try all().map(\.unfinished), [2, 2, 0])
+        XCTAssertEqual(try all().map(\.headline), ["Scan not finished", "Scan not finished", "Not scanned"])
+        XCTAssertEqual(try all().map(\.detail), ["2 of 4 read", "2 of 3 read", "1 item"])
+        XCTAssertEqual(try all()[0].progress, [0.5, 0, 0, 0, 0])
+
+        // Another month finishes, and May still waits.
+        _ = try await Scanner(library: FixedLibrary(assets: assets), store: store(june)).run { _ in }
+        XCTAssertEqual(try all().map(\.unfinished), [2, 2, 0])
+        _ = try await Scanner(library: FixedLibrary(assets: assets), store: store(may)).run { _ in }
+        XCTAssertEqual(try all().map(\.unfinished), [0, 0, 0])
+        XCTAssertEqual(try all().map(\.stage), [.check, .check, .check])
+        XCTAssertTrue(try store(whole).startedScan().isEmpty)
+    }
+
+    func testShowsAStoppedScanOfAnEarlierVersion() throws {
+        let old = store(Period(year: 2018))
+        try old.prepare()
+        for id in 1...3 { try Data("x".utf8).write(to: old.preview(id)) }
+        let status = try XCTUnwrap(try PeriodStatus.all(old, counts: [Period(year: 2018, month: 2): ItemCount(photos: 9)]).first)
+        XCTAssertEqual([status.headline, status.detail], ["Scan not finished", "3 of 9 read"])
+    }
+
+    func testAPreviewOfAPhotoThatIsGoneIsNoUnfinishedScan() throws {
+        try Data("x".utf8).write(to: year.preview(99))
+        XCTAssertEqual(try status(Period(year: 2021)).unfinished, 0)
+    }
+
     private func asset(_ id: String, _ month: Int, _ day: Int) -> SourceAsset {
         SourceAsset(localId: id, date: item(0, month, day).date, kind: .photo, width: 8, height: 8, duration: 0,
                     isFavorite: false, isEdited: false, isScreenshot: false, isLive: false, burstId: nil, albums: [])
@@ -259,11 +306,19 @@ func smallPicture() -> CGImage {
 /// Numbers the scan gives known items come from `numbers.json`; here they start empty.
 private actor FixedLibrary: PhotoLibrary {
     private let all: [SourceAsset]
-    init(assets: [SourceAsset]) { all = assets }
+    private var left: Int
+    init(assets: [SourceAsset], stopsAfter: Int = .max) { all = assets; left = stopsAfter }
     func authorize() {}
     func countsByMonth() -> [Period: ItemCount] { [:] }
     func assets(in period: Period) -> [SourceAsset] { all.filter { period.interval!.contains($0.date) } }
-    func preview(_ localId: String, maxPixels: Int) -> CGImage { smallPicture() }
+    func preview(_ localId: String, maxPixels: Int) async throws -> CGImage {
+        guard left > 0 else {
+            withUnsafeCurrentTask { $0?.cancel() }
+            throw CancellationError()
+        }
+        left -= 1
+        return smallPicture()
+    }
     func videoFrames(_ localId: String, count: Int, maxPixels: Int) -> [CGImage] { [] }
     func exportVideo(_ localId: String, to destination: URL) {}
     func filenames(_ ids: [String]) -> [String: String] { [:] }

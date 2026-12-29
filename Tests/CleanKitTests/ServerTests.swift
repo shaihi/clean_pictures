@@ -16,7 +16,7 @@ final class ServerTests: XCTestCase {
         try store.save(marks: [Mark(id: 1, verdict: .keep),
                                Mark(id: 2, verdict: .delete, reason: .similar, keeper: 1, confidence: 0.9)])
         try Data("picture".utf8).write(to: store.preview(1))
-        address = try await LocalServer(engine: engine, page: Data("<html>".utf8)).start()
+        address = try await LocalServer(engine: engine, pages: [.review: Data("<html>".utf8), .check: Data("<html>".utf8)]).start()
     }
 
     override func tearDown() { try? FileManager.default.removeItem(at: directory) }
@@ -33,7 +33,7 @@ final class ServerTests: XCTestCase {
     }
 
     func testRefusesWithoutTokenOrWithForeignHost() async throws {
-        for path in ["/review?period=2019", "/api/review?period=2019", "/preview?period=2019&id=1"] {
+        for path in ["/check?period=2019", "/api/check?period=2019", "/frames?period=2019&id=1", "/review?period=2019", "/api/review?period=2019", "/preview?period=2019&id=1"] {
             let status = try await request(path, token: nil).0
             XCTAssertEqual(status, 403, path)
         }
@@ -41,7 +41,7 @@ final class ServerTests: XCTestCase {
         XCTAssertEqual(deletion, 403)
         let parsed = HTTPRequest.parse(Data("GET /review?t=\(address.token) HTTP/1.1\r\nHost: evil.example\r\n\r\n".utf8))
         guard case .request(let foreign) = parsed else { return XCTFail("not parsed") }
-        let router = Router(engine: engine, page: Data(), token: address.token)
+        let router = Router(engine: engine, pages: [:], token: address.token)
         let answer = await router.respond(to: foreign)
         XCTAssertEqual(answer.status, 403)
     }
@@ -51,11 +51,11 @@ final class ServerTests: XCTestCase {
         let before = ServerAddress(port: UInt16.random(in: 20_000..<40_000), token: String(repeating: "k", count: 40))
         try before.save(to: other)
         let restarted = Engine(library: FakeLibrary(), dataDirectory: other)
-        let after = try await LocalServer(engine: restarted, page: Data()).start()
+        let after = try await LocalServer(engine: restarted, pages: [:]).start()
         XCTAssertEqual(after.port, before.port)
         XCTAssertEqual(after.token, before.token)
         // While that one runs, a third server must move to another port instead of failing.
-        let third = try await LocalServer(engine: restarted, page: Data()).start()
+        let third = try await LocalServer(engine: restarted, pages: [:]).start()
         XCTAssertNotEqual(third.port, before.port)
     }
 
@@ -135,6 +135,26 @@ final class ServerTests: XCTestCase {
         XCTAssertNil(HTTPResponse.bytes(of: "bytes=5-2", size: 7))
     }
 
+    func testChecksPrivatePhotosBeforeAnythingIsSent() async throws {
+        let store = engine.store(Period(year: 2018))
+        try store.prepare()
+        try store.save(scan: YearScan(year: 2018, scannedAt: Date(), items: (1...3).map { makeItem($0) }))
+        let early = try await request("/api/check?period=2018", token: address.token).0
+        XCTAssertEqual(early, 409, "nobody has looked at the photos yet")
+        try PrivacyCheck(store: store).save([1: .ordinary, 2: .item, 3: .ordinary])
+        let hide = try await request("/api/check/choose", token: address.token, body: #"{"period":"2018","ids":[3],"hide":true}"#).0
+        XCTAssertEqual(hide, 200)
+        let outdated = try await request("/api/check/pass", token: address.token, body: #"{"period":"2018","seen":[1,3]}"#).0
+        XCTAssertEqual(outdated, 409, "the page must show what is saved")
+        XCTAssertFalse(try PrivacyCheck(store: store).isDone())
+        let passed = try await request("/api/check/pass", token: address.token, body: #"{"period":"2018","seen":[1]}"#).0
+        XCTAssertEqual(passed, 200)
+        XCTAssertEqual(try store.privacy().passed, [1])
+        XCTAssertEqual(try store.privacy().hidden, [2, 3])
+        let page = try await request("/check?period=2018", token: address.token)
+        XCTAssertEqual(String(decoding: page.1, as: UTF8.self), "<html>")
+    }
+
     func testRejectsBrokenRequests() async throws {
         let status = try await request("/api/decide", token: address.token, body: "nonsense").0
         XCTAssertEqual(status, 400)
@@ -175,10 +195,15 @@ final class ScanTests: XCTestCase {
         let video = try XCTUnwrap(items["d.mov"])
         XCTAssertTrue(FileManager.default.fileExists(atPath: store.framesSheet(video.id).path))
 
-        let text = try FilterCommands(store: store, lessons: LessonStore(dataDirectory: directory)).next()
+        let filter = FilterCommands(store: store, lessons: LessonStore(dataDirectory: directory))
+        XCTAssertThrowsError(try filter.next(), "nothing may be shown before the check") {
+            XCTAssertEqual($0 as? FilterError, .notChecked(month))
+        }
+        try store.passEverything()
+        let text = try filter.next()
         XCTAssertTrue(text.contains("0 of 3 marked"))
         let sheets = try FileManager.default.contentsOfDirectory(atPath: store.sheets.path)
-        XCTAssertEqual(sheets.count, 1)
+        XCTAssertEqual(sheets.filter { $0.hasPrefix("sheet-") }.count, 1)
     }
 
     private func picture(hue: CGFloat) -> CGImage {

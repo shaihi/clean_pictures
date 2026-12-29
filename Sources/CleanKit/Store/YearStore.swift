@@ -20,9 +20,30 @@ public struct YearStore: Sendable {
     public var previews: URL { root.appendingPathComponent("previews", isDirectory: true) }
     public var frames: URL { root.appendingPathComponent("frames", isDirectory: true) }
     private var allSheets: URL { root.appendingPathComponent("sheets", isDirectory: true) }
+    /// The pictures of the current batch, all that a Claude session may open.
     /// One folder per period, because sessions for different months can run at the same time.
     public var sheets: URL { allSheets.appendingPathComponent(period.description, isDirectory: true) }
     public var media: URL { root.appendingPathComponent("media", isDirectory: true) }
+
+    /// Folders with pictures of everything, which an assistant must not open.
+    public static let closedFolders = ["previews", "frames", "media"]
+
+    /// Removes the batches of filters that were stopped. A photo in them may have been hidden since.
+    public static func removeOldSheets(in dataDirectory: URL) throws {
+        for year in names(in: dataDirectory) where Int(year) != nil {
+            for name in names(in: dataDirectory.appendingPathComponent("\(year)/sheets")) {
+                guard let period = Period(name) else { continue }
+                let store = YearStore(dataDirectory: dataDirectory, period: period)
+                guard let lock = try store.filterLock() else { continue }
+                defer { withExtendedLifetime(lock) {} }
+                try FileManager.default.removeItem(at: store.sheets)
+            }
+        }
+    }
+
+    private static func names(in folder: URL) -> [String] {
+        (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+    }
 
     public func preview(_ id: Int) -> URL { previews.appendingPathComponent("\(id).jpg") }
     public func framesSheet(_ id: Int) -> URL { frames.appendingPathComponent("\(id).jpg") }
@@ -41,6 +62,14 @@ public struct YearStore: Sendable {
     public func numbers() throws -> [String: Int] { try load("numbers.json") ?? [:] }
     public func save(numbers: [String: Int]) throws { try write(numbers, "numbers.json") }
 
+    /// The month of every item in a scan that has started and not ended, by number.
+    func startedScan() throws -> [Int: Int] { try load("started-scan.json") ?? [:] }
+    func save(startedScan: [Int: Int]) throws {
+        guard startedScan.isEmpty else { return try write(startedScan, "started-scan.json") }
+        let url = file("started-scan.json")
+        if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+    }
+
     public func marks() throws -> [Mark] { try load("marks.json") ?? [] }
     public func save(marks: [Mark]) throws { try write(marks, "marks.json") }
     /// Changes the marks while no other session can, because each session is a process of its own.
@@ -48,8 +77,17 @@ public struct YearStore: Sendable {
         try locked { try save(marks: try change(try marks())) }
     }
 
+    public func privacy() throws -> PrivacyRecord { try load("private.json") ?? PrivacyRecord() }
+    public func updatePrivacy(_ change: (inout PrivacyRecord) throws -> Void) throws {
+        try locked {
+            var record = try privacy()
+            try change(&record)
+            try write(record, "private.json")
+        }
+    }
+
     /// Taken by a filter for as long as it holds on to the result. Nil when another one has it.
-    func filterLock() throws -> FileHandle? {
+    public func filterLock() throws -> FileHandle? {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let descriptor = open(file(".filter-\(period).lock").path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
         guard descriptor >= 0 else { throw CocoaError(.fileWriteUnknown) }
@@ -58,6 +96,9 @@ public struct YearStore: Sendable {
         guard errno == EWOULDBLOCK else { throw CocoaError(.fileLocking) }
         return nil
     }
+
+    /// Whether a filter is working on exactly this period, in the app or in Terminal.
+    public func isBeingFiltered() throws -> Bool { try filterLock() == nil }
 
     private var pendingName: String { period.month.map { String(format: "pending-%02d.json", $0) } ?? "pending.json" }
     public func pendingBatch() throws -> [Int]? { try load(pendingName) }

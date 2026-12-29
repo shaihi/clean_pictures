@@ -1,7 +1,7 @@
 import AppKit
 import CleanKit
 
-/// Opens Terminal with a session that marks one year or month. It asks nothing: pressing the button was the
+/// A session that marks one year or month, in the app or in Terminal. It asks nothing: pressing the button was the
 /// permission. It uses the user's own plan, never a key in the environment.
 struct FilterSession {
     let project: Project
@@ -10,15 +10,34 @@ struct FilterSession {
     /// The program of the assistant.
     let program: URL
 
+    /// Runs it as a part of the app until it ends or the task is cancelled.
+    func run(onLine: @escaping @Sendable (String) async -> Void) async throws {
+        try prepare()
+        // Removing the copies that Antigravity keeps can take half a minute.
+        try await LiveProcess(executable: URL(fileURLWithPath: "/bin/bash"), arguments: ["-c", script(inTerminal: false)],
+                              grace: assistant == .claude ? 5 : 40)
+            .run(onLine: onLine)
+    }
+
+    /// Opens it in Terminal, for the command line.
     func open() throws {
+        try prepare()
+        let file = project.data.appendingPathComponent("filter-\(period).command")
+        try FileManager.default.createDirectory(at: project.data, withIntermediateDirectories: true)
+        try Data(script(inTerminal: true).utf8).write(to: file, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)
+        guard NSWorkspace.shared.open(file) else { throw CocoaError(.fileNoSuchFile) }
+    }
+
+    private func prepare() throws {
+        guard try !store.isBeingFiltered() else { throw FilterError.alreadyFiltering(period) }
+        guard try PrivacyCheck(store: store).isDone() else { throw FilterError.notChecked(period) }
+        try YearStore.removeOldSheets(in: project.data)
+        // Claude only accepts a folder that exists.
+        try store.prepare()
         if project.isInstalled, let executable = Bundle.main.executableURL {
             try Installation.writeCommand(in: project.root, executable: executable)
         }
-        let file = project.data.appendingPathComponent("filter-\(period).command")
-        try FileManager.default.createDirectory(at: project.data, withIntermediateDirectories: true)
-        try Data(script.utf8).write(to: file, options: .atomic)
-        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)
-        guard NSWorkspace.shared.open(file) else { throw CocoaError(.fileNoSuchFile) }
     }
 
     private var prompt: String {
@@ -31,12 +50,15 @@ struct FilterSession {
         """
     }
 
-    var script: String {
+    func script(inTerminal: Bool) -> String {
         """
         #!/bin/bash
         cd \(quoted(project.root.path)) || exit 1
         export CLEAN_DATA=\(quoted(project.data.path))
-        \(assistant == .claude ? claudeSession : "\(introduction)\nexec ./clean judge \(period) \(assistant.rawValue)")
+        # An app started from Finder knows few folders. A program may need others from its own folder.
+        export PATH=\(quoted(program.deletingLastPathComponent().path)):"$PATH":/usr/bin:/bin:/usr/sbin:/sbin
+        \(inTerminal ? introduction : "")
+        \(assistant == .claude ? claudeSession(isDetailed: !inTerminal) : "exec ./clean judge \(period) \(assistant.rawValue)")
 
         """
     }
@@ -50,9 +72,9 @@ struct FilterSession {
         """
     }
 
-    /// Claude runs the filter commands itself. It may read pictures and run the two of this period, nothing else.
+    /// Claude runs the filter commands itself. It may open the pictures of the current batch and run the two of this period, nothing else.
     /// The session is not saved, because it would contain every picture it looked at. The marks are all that is needed.
-    private var claudeSession: String {
+    private func claudeSession(isDetailed: Bool) -> String {
         """
         for name in \(assistant.billingVariables.joined(separator: " ")); do
           if [ -n "${!name}" ]; then
@@ -60,14 +82,23 @@ struct FilterSession {
             exit 1
           fi
         done
-        \(introduction)
-        \(quoted(program.path)) -p \(quoted(prompt)) \\
+        ./clean hold \(period) \(quoted(program.path)) -p \(quoted(prompt)) \\
           --model claude-opus-5-6 --effort high --no-session-persistence \\
           --setting-sources project --strict-mcp-config --permission-mode dontAsk \\
-          --tools Bash Read \\
+          --tools Bash Read --add-dir \(quoted(store.sheets.resolvingSymlinksInPath().path)) \\
           --allowedTools \(quoted("Bash(./clean next \(period))")) \(quoted("Bash(./clean mark \(period) *)")) \\
-          --output-format stream-json --verbose < /dev/null | ./clean progress
+          --disallowedTools \(closedFolders.map(quoted).joined(separator: " ")) \\
+          --output-format stream-json --verbose < /dev/null | ./clean progress\(isDetailed ? " detailed" : "")
         """
+    }
+
+    private var store: YearStore { YearStore(dataDirectory: project.data, period: period) }
+
+    /// Rules against opening any picture that is not in the folder of the batch, such as a hidden one. They are needed
+    /// because the data can be inside the folder that Claude runs in, where it may read by default.
+    private var closedFolders: [String] {
+        let places = Set([project.data.standardizedFileURL.path, project.data.resolvingSymlinksInPath().path]).sorted()
+        return places.flatMap { place in YearStore.closedFolders.map { "Read(/\(place)/**/\($0)/**)" } }
     }
 
     private func quoted(_ text: String) -> String { Installation.shellQuoted(text) }

@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Hidden photos</title>
+<style>
+  :root { color-scheme: dark; --accent: #0a84ff; --page: #131315; --bar: #1c1c1f; --control: #2c2c30; --line: #3a3a3f; --quiet: #a1a1a8; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: #f2f2f3; font: 14px/1.4 -apple-system, sans-serif; -webkit-font-smoothing: antialiased; }
+  header { position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 18px;
+           padding: 11px 18px; background: var(--bar); border-bottom: 1px solid #000; }
+  h1 { margin: 0; font-size: 17px; }
+  .end { display: flex; justify-content: flex-end; gap: 10px; }
+  button { font: inherit; color: #f2f2f3; background: var(--control); border: 1px solid var(--line); border-radius: 9px; padding: 6px 14px; }
+  button:hover:enabled { background: #3b3b40; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button.primary { background: var(--accent); border-color: transparent; font-weight: 600; }
+  button.primary:hover:enabled { background: #3a9bff; }
+  button:disabled { opacity: .4; }
+  .tabs { display: flex; padding: 3px; border-radius: 11px; background: #0c0c0e; }
+  .tabs button { border: 0; background: none; color: var(--quiet); font-variant-numeric: tabular-nums; }
+  .tabs button[aria-selected=true] { background: #48484d; color: #fff; font-weight: 600; }
+  #message { padding: 9px 18px; background: #4a3300; color: #ffe2ad; }
+  #message:empty { display: none; }
+  main { min-height: 80vh; padding: 0 18px 90px; user-select: none; -webkit-user-select: none; }
+  h2 { margin: 20px 0 9px; font-size: 16px; }
+  h2 button { margin-left: 8px; padding: 1px 10px; font-size: 12px; font-weight: 400; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+  .tile { position: relative; aspect-ratio: 1; border-radius: 9px; overflow: hidden; background: #000; }
+  .tile[hidden], section[hidden] { display: none; }
+  .choose { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 9px; background: none; cursor: pointer; }
+  .choose:focus-visible { outline-offset: -3px; }
+  .tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .video img { object-fit: contain; }
+  .selected { outline: 4px solid var(--accent); outline-offset: -1px; }
+  .selected img { opacity: .7; }
+  .selected::after { content: "✓"; position: absolute; left: 7px; top: 7px; width: 24px; height: 24px; border-radius: 50%;
+                     background: var(--accent); font-weight: 700; line-height: 24px; text-align: center; pointer-events: none; }
+  #box { position: absolute; z-index: 1; border: 1px solid var(--accent); background: rgba(10,132,255,.2); pointer-events: none; }
+  #actions { position: fixed; left: 50%; bottom: 20px; z-index: 2; transform: translateX(-50%); display: flex; gap: 8px; padding: 9px;
+             border: 1px solid var(--line); border-radius: 15px; background: var(--bar); box-shadow: 0 8px 30px rgba(0,0,0,.6); }
+  #actions[hidden], #box[hidden] { display: none; }
+  .larger { position: absolute; right: 6px; top: 6px; padding: 1px 8px; border: 0; background: rgba(20,20,22,.75); opacity: 0; }
+  .tile:hover .larger, .larger:focus-visible { opacity: 1; }
+  #zoom { position: fixed; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center;
+          justify-content: center; gap: 12px; background: rgba(0,0,0,.95); }
+  #zoom[hidden] { display: none; }
+  #zoom img { max-width: 98vw; max-height: calc(100vh - 80px); min-height: 0; }
+  #empty, #end { max-width: 460px; margin: 26vh auto; text-align: center; color: var(--quiet); font-size: 15px; }
+  #end h2 { font-size: 22px; color: #f2f2f3; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title"></h1>
+  <div class="tabs" role="tablist">
+    <button id="tabHidden" role="tab" title="These stay on this Mac"></button>
+    <button id="tabSend" role="tab" title="Your Mac can miss some, so look here too"></button>
+  </div>
+  <div class="end">
+    <button id="undo" hidden title="⌘Z">Undo</button>
+    <button id="continue" class="primary" disabled>Continue</button>
+  </div>
+</header>
+<div id="message" role="alert"></div>
+<main id="months"></main>
+<div id="box" hidden></div>
+<div id="actions" hidden><button id="clear" title="Esc">Cancel</button><button id="move" class="primary"></button></div>
+<div id="zoom" hidden role="dialog" aria-label="Larger picture"><img id="large" alt=""><button id="toggle" class="primary"></button></div>
+<script>
+"use strict";
+const params = new URLSearchParams(location.search);
+const period = params.get("period");
+const token = params.get("t");
+const $ = id => document.getElementById(id);
+
+let pictures = [];          // in order of date, each with its tile
+let isDone = false;         // nothing new since the user last continued
+let last = null;            // where a Shift-click starts
+let showsHidden = true;      // which of the two tabs is open
+const selected = new Set(); // pictures the button at the bottom is about
+const undos = [];           // earlier states of the pictures that were changed
+let dragged = false;        // the click that ends a drag is none
+let zoomed = null;
+let saving = Promise.resolve(); // one after another, so that the last click wins
+let failed = false;           // a choice could not be saved
+
+async function call(path, body) {
+  const response = await fetch(path, {
+    method: body ? "POST" : "GET",
+    headers: { "X-Token": token },
+    body: body && JSON.stringify(body),
+  });
+  const answer = await response.json();
+  if (!response.ok) throw new Error(answer.error || "The app did not answer.");
+  return answer;
+}
+
+const say = text => { $("message").textContent = text; };
+const image = picture => `/${picture.video ? "frames" : "preview"}?period=${period}&id=${picture.id}&t=${token}`;
+
+function make(name, className, parent) {
+  const element = document.createElement(name);
+  if (className) element.className = className;
+  parent?.append(element);
+  return element;
+}
+
+function build(model) {
+  pictures = model.pictures;
+  isDone = model.isDone;
+  $("title").textContent = model.title;
+  if (model.isBasic) say("Apple Intelligence is off, so more is missed. Look through everything under To send.");
+  const months = new Map();
+  pictures.forEach((picture, index) => {
+    const date = new Date(picture.date);
+    const name = date.toLocaleString([], { month: "long", year: "numeric" });
+    if (!months.has(name)) {
+      const section = make("section", "", $("months"));
+      const heading = make("h2", "", section);
+      heading.append(name);
+      const month = { section, grid: make("div", "grid", section), pictures: [] };
+      months.set(name, month);
+      const all = make("button", "", heading);
+      all.textContent = "Select all";
+      all.setAttribute("aria-label", `Select all of ${name}`);
+      all.onclick = () => select(month.pictures.filter(isShown));
+    }
+    const month = months.get(name);
+    month.pictures.push(picture);
+    picture.month = month;
+    picture.when = date.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+    const tile = picture.tile = make("div", picture.video ? "tile video" : "tile", month.grid);
+    const choose = picture.button = make("button", "choose", tile);
+    choose.title = picture.when;
+    choose.setAttribute("aria-label", `${picture.video ? "Video" : "Photo"}, ${picture.when}`);
+    const small = make("img", "", choose);
+    small.loading = "lazy";
+    small.draggable = false;
+    small.alt = "";
+    small.src = image(picture);
+    const larger = make("button", "larger", tile);
+    larger.textContent = "⤢";
+    larger.title = "Larger";
+    larger.setAttribute("aria-label", "Larger");
+    larger.onclick = () => zoom(index);
+    choose.onclick = event => {
+      if (event.shiftKey) {
+        const from = last ?? index;
+        select(pictures.slice(Math.min(from, index), Math.max(from, index) + 1).filter(isShown));
+      } else {
+        if (!selected.delete(picture)) selected.add(picture);
+        draw();
+      }
+      last = index;
+    };
+  });
+  make("div", "", $("months")).id = "empty";
+  show(pictures.some(picture => picture.hidden));
+}
+
+// Only what is on screen, so that a filtered view never changes something out of sight.
+const isShown = picture => !picture.tile.hidden;
+
+function select(more) {
+  for (const picture of more) selected.add(picture);
+  draw();
+}
+
+function clearSelection() {
+  selected.clear();
+  draw();
+}
+
+function moveSelected() {
+  const changed = [...selected];
+  selected.clear();
+  change(changed, !showsHidden);
+}
+
+function draw() {
+  const hidden = pictures.filter(picture => picture.hidden).length, open = pictures.length - hidden;
+  for (const picture of pictures) {
+    picture.tile.hidden = picture.hidden !== showsHidden;
+    picture.tile.classList.toggle("selected", selected.has(picture));
+    picture.button.setAttribute("aria-pressed", selected.has(picture));
+  }
+  for (const month of new Set(pictures.map(picture => picture.month))) {
+    month.section.hidden = month.pictures.every(picture => picture.tile.hidden);
+  }
+  drawSelection();
+  $("tabHidden").textContent = `Hidden ${hidden.toLocaleString()}`;
+  $("tabSend").textContent = `To send ${open.toLocaleString()}`;
+  $("tabHidden").setAttribute("aria-selected", showsHidden);
+  $("tabSend").setAttribute("aria-selected", !showsHidden);
+  $("empty").textContent = (showsHidden ? hidden : open) ? "" : showsHidden ? "Nothing is hidden" : "Nothing to send";
+  $("empty").hidden = !$("empty").textContent;
+  $("undo").hidden = !undos.length;
+  const waits = !isDone || pictures.some(picture => !picture.hidden && !picture.passed);
+  $("continue").textContent = !waits ? "Done" : open ? `Send ${open.toLocaleString()}` : "Continue";
+  $("continue").disabled = !waits;
+  if (zoomed !== null) $("toggle").textContent = pictures[zoomed].hidden ? "Send" : "Hide";
+}
+
+function drawSelection() {
+  $("actions").hidden = !selected.size;
+  $("move").textContent = `${showsHidden ? "Send" : "Hide"} ${selected.size.toLocaleString()}`;
+}
+
+/// Opens one of the tabs.
+function show(hidden) {
+  showsHidden = hidden;
+  last = null;
+  selected.clear();
+  draw();
+}
+
+function undo() {
+  const changed = undos.pop();
+  if (changed) change(changed.pictures, !changed.hide, false);
+}
+
+/// Every picture in `changed` was different before, so that undoing is the opposite.
+function change(changed, hide, canUndo = true) {
+  if (canUndo) undos.push({ pictures: changed, hide });
+  for (const picture of changed) picture.hidden = hide;
+  last = null;
+  draw();
+  saving = saving.then(() => call("/api/check/choose", { period, ids: changed.map(picture => picture.id), hide })).then(() => {
+    if (hide) for (const picture of changed) picture.passed = false;
+  }).catch(error => {
+    failed = true;
+    undos.length = 0;
+    say(`Not saved: ${error.message}`);
+    return showSaved();
+  });
+}
+
+/// Shows what the app has, when it is unclear which clicks were saved.
+async function showSaved() {
+  try {
+    const saved = new Map((await call(`/api/check?period=${period}`)).pictures.map(picture => [picture.id, picture]));
+    for (const picture of pictures) {
+      const { hidden, passed } = saved.get(picture.id) ?? picture;
+      Object.assign(picture, { hidden, passed });
+    }
+    draw();
+  } catch {
+    finish("Not saved", "The app did not answer. Press Review hidden in Clean Pictures to open this page again.");
+  }
+}
+
+/// Dragging over photos selects them, also past the edge of the window.
+function followDrag(start) {
+  if (start.button !== 0 || !pictures.length || start.target.closest("h2 button, .larger")) return;
+  const from = { x: start.pageX, y: start.pageY };
+  const before = new Set(selected);
+  let places = null, pointer = start, timer = 0;
+
+  function update() {
+    const x = pointer.clientX + scrollX, y = pointer.clientY + scrollY;
+    if (!places) {
+      if (Math.hypot(x - from.x, y - from.y) < 6) return;
+      dragged = true;
+      places = pictures.filter(isShown).map(picture => {
+        const area = picture.tile.getBoundingClientRect();
+        return { picture, left: area.left + scrollX, right: area.right + scrollX, top: area.top + scrollY, bottom: area.bottom + scrollY };
+      });
+      timer = setInterval(scrollAtEdge, 16);
+    }
+    const left = Math.min(x, from.x), right = Math.max(x, from.x), top = Math.min(y, from.y), bottom = Math.max(y, from.y);
+    Object.assign($("box").style, { left: `${left}px`, top: `${top}px`, width: `${right - left}px`, height: `${bottom - top}px` });
+    $("box").hidden = false;
+    selected.clear();
+    for (const picture of before) selected.add(picture);
+    for (const place of places) {
+      const isInside = place.left < right && place.right > left && place.top < bottom && place.bottom > top;
+      if (isInside) selected.add(place.picture);
+      place.picture.tile.classList.toggle("selected", selected.has(place.picture));
+    }
+    drawSelection();
+  }
+  function scrollAtEdge() {
+    const top = document.querySelector("header").offsetHeight + 40, bottom = innerHeight - 60;
+    const distance = pointer.clientY < top ? pointer.clientY - top : pointer.clientY > bottom ? pointer.clientY - bottom : 0;
+    if (!distance) return;
+    scrollBy(0, distance / 3);
+    update();
+  }
+  const move = event => { pointer = event; update(); };
+  const end = () => {
+    clearInterval(timer);
+    $("box").hidden = true;
+    for (const name of ["pointerup", "pointercancel", "blur"]) removeEventListener(name, end);
+    removeEventListener("pointermove", move);
+    if (places) draw();
+    // The click comes after this, if there is one.
+    setTimeout(() => { dragged = false; });
+  };
+  addEventListener("pointermove", move);
+  for (const name of ["pointerup", "pointercancel", "blur"]) addEventListener(name, end);
+}
+
+function zoom(index) {
+  zoomed = index;
+  $("zoom").hidden = index === null;
+  if (index === null) return;
+  $("large").src = image(pictures[index]);
+  $("large").alt = pictures[index].when;
+  $("toggle").focus();
+  draw();
+}
+
+function step(direction) {
+  let index = zoomed + direction;
+  while (pictures[index]?.tile.hidden) index += direction;
+  if (pictures[index]) zoom(index);
+}
+
+function finish(title, text) {
+  pictures = [];
+  selected.clear();
+  undos.length = 0;
+  $("months").replaceChildren();
+  $("actions").hidden = $("undo").hidden = $("continue").hidden = $("tabHidden").parentElement.hidden = true;
+  say("");
+  const end = make("div", "", $("months"));
+  end.id = "end";
+  make("h2", "", end).textContent = title;
+  end.append(text);
+}
+
+$("tabHidden").onclick = () => show(true);
+$("tabSend").onclick = () => show(false);
+$("undo").onclick = undo;
+$("move").onclick = moveSelected;
+$("clear").onclick = clearSelection;
+$("months").onpointerdown = followDrag;
+addEventListener("click", event => {
+  if (!dragged) return;
+  event.stopPropagation();
+  event.preventDefault();
+}, true);
+$("toggle").onclick = () => {
+  const index = zoomed;
+  // It leaves this tab, so the next one takes its place.
+  step(1);
+  if (zoomed === index) step(-1);
+  if (zoomed === index) zoom(null);
+  selected.delete(pictures[index]);
+  change([pictures[index]], !pictures[index].hidden);
+};
+$("zoom").onclick = event => { if (event.target !== $("toggle")) zoom(null); };
+document.onkeydown = event => {
+  if (event.metaKey && event.key === "z" && !event.shiftKey) {
+    event.preventDefault();
+    return undo();
+  }
+  if (zoomed === null) {
+    if (event.key === "Escape") clearSelection();
+    if (event.metaKey && event.key === "a" && pictures.length) {
+      event.preventDefault();
+      select(pictures.filter(isShown));
+    }
+    return;
+  }
+  if (event.key === "Escape") zoom(null);
+  if (event.key === "ArrowLeft") step(-1);
+  if (event.key === "ArrowRight") step(1);
+};
+$("continue").onclick = async () => {
+  $("continue").disabled = true;
+  failed = false;
+  await saving;
+  // The page shows a photo as not hidden again, which the user has not seen yet.
+  if (failed) return draw();
+  try {
+    await call("/api/check/pass", { period, seen: pictures.filter(picture => !picture.hidden).map(picture => picture.id) });
+    finish("Saved", "Clean Pictures goes on. You can close this page.");
+  } catch (error) {
+    say(error.message);
+    draw();
+  }
+};
+
+call(`/api/check?period=${period}`).then(model => {
+  if (model.pictures.length) return build(model);
+  finish("Nothing to check", "Everything here is marked already.");
+}).catch(error => finish("Not ready", error.message));
+</script>
+</body>
+</html>

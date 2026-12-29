@@ -18,6 +18,7 @@ final class BatchFilterTests: XCTestCase {
         for file in [store.preview(1), store.preview(2), store.preview(3), store.framesSheet(3)] {
             try ImageFile.save(smallPicture(), to: file, quality: 0.5)
         }
+        try store.passEverything()
     }
 
     override func tearDown() { try? FileManager.default.removeItem(at: directory) }
@@ -80,8 +81,22 @@ final class BatchFilterTests: XCTestCase {
         XCTAssertFalse(end.text.contains("\u{1B}"))
     }
 
+    func testDoesNotAskAgainWithAPhotoThatIsHiddenMeanwhile() async throws {
+        let record = Record(), store = self.store!
+        let end = await run(record) { count in
+            guard count == 1 else { return #"{"keep":[1,2]}"# }
+            try PrivacyCheck(store: store).choose([3], hide: true)
+            return "Sorry."
+        }
+        XCTAssertTrue(end.isFinished, end.text)
+        let files = await record.files
+        XCTAssertEqual(files, [["1.jpg", "2.jpg", "sheet.jpg", "video-3.jpg"], ["1.jpg", "2.jpg", "sheet.jpg"]])
+        XCTAssertEqual(try store.marks().map(\.id), [1, 2])
+    }
+
     func testOnlyOneFilterPerPeriod() async throws {
         let lock = try XCTUnwrap(try store.filterLock())
+        XCTAssertTrue(try store.isBeingFiltered())
         let record = Record()
         let second = await run(record) { _ in Self.good }
         XCTAssertTrue(second.text.contains("2019 is already being filtered") && !second.isFinished, second.text)
@@ -91,7 +106,7 @@ final class BatchFilterTests: XCTestCase {
         try lock.close()
         let third = await run { _ in Self.good }
         XCTAssertTrue(third.isFinished, "the lock ends with the filter that had it")
-        XCTAssertNotNil(try store.filterLock())
+        XCTAssertFalse(try store.isBeingFiltered())
     }
 
     /// A Claude session on the same period uses the pending batch and the sheets. This one leaves them alone.

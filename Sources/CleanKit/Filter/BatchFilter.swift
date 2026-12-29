@@ -62,8 +62,11 @@ public struct BatchFilter: Sendable {
 
     private func mark(_ batch: Batch, in folder: URL) async throws {
         let question = try question(about: batch, in: folder)
+        let hidden = try commands.hidden(in: batch)
         var correction = ""
         for attempt in 1...Self.attempts {
+            // The user can hide a photo while the assistant works. Then the rest comes back as a new batch.
+            guard try commands.hidden(in: batch) == hidden else { return }
             do {
                 let answer = try await ask(Question(folder: folder, pictures: question.pictures, text: question.text + correction))
                 guard let json = Self.json(in: answer) else {
@@ -111,21 +114,12 @@ public struct BatchFilter: Sendable {
 
     /// Puts the pictures of the batch together in the folder, which is all that the assistant may read.
     private func question(about batch: Batch, in folder: URL) throws -> Question {
-        let files = FileManager.default, store = commands.store
-        try files.moveItem(at: batch.sheet, to: folder.appendingPathComponent("sheet.jpg"))
-        for item in batch.items where item.kind == .photo && files.fileExists(atPath: store.preview(item.id).path) {
-            try files.copyItem(at: store.preview(item.id), to: folder.appendingPathComponent("\(item.id).jpg"))
-        }
+        try FileManager.default.moveItem(at: batch.sheet, to: folder.appendingPathComponent("sheet.jpg"))
+        try commands.copyPictures(of: batch, to: folder)
         let videos = VideoInstructions.videos(in: batch.items)
-        for video in videos {
-            try files.copyItem(at: VideoInstructions.picture(of: video, store: store),
-                               to: folder.appendingPathComponent(Self.name(of: video)))
-        }
         let text = batch.text(
-            sheet: "sheet.jpg, attached", largerViews: "<id>.jpg in the current folder", video: { Self.name(of: $0) + ", attached" },
+            sheet: "sheet.jpg, attached", largerViews: "<id>.jpg in the current folder", video: { VideoInstructions.name(of: $0) + ", attached" },
             ending: "Answer with the JSON only, without any other text. Use no tools except to look at pictures in the current folder.")
-        return Question(folder: folder, pictures: ["sheet.jpg"] + videos.map(Self.name), text: text)
+        return Question(folder: folder, pictures: ["sheet.jpg"] + videos.map(VideoInstructions.name), text: text)
     }
-
-    private static func name(of video: Item) -> String { "video-\(video.id).jpg" }
 }

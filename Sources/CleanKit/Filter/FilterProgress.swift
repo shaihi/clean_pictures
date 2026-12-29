@@ -6,8 +6,12 @@ public struct FilterProgress {
     private var latest: String?
     private var isDone = false
     private var hasEnded = false
+    /// The last message of the session, which comes again as its result.
+    private var said = ""
+    /// Also tells what the session says and which pictures it opens.
+    private let isDetailed: Bool
 
-    public init() {}
+    public init(isDetailed: Bool = false) { self.isDetailed = isDetailed }
 
     private struct Event: Decodable {
         struct Message: Decodable { let content: Content }
@@ -20,7 +24,11 @@ public struct FilterProgress {
 
     /// Text, or a list of parts of which some contain text.
     private enum Content: Decodable {
-        struct Part: Decodable { let text: String?; let content: Content? }
+        struct Input: Decodable {
+            let file: String?
+            enum CodingKeys: String, CodingKey { case file = "file_path" }
+        }
+        struct Part: Decodable { let text: String?; let content: Content?; let input: Input? }
         case text(String)
         case parts([Part])
 
@@ -35,16 +43,24 @@ public struct FilterProgress {
             case .parts(let parts): parts.map { $0.text ?? $0.content?.all ?? "" }.joined(separator: "\n")
             }
         }
+
+        /// Names of the pictures that are being opened.
+        var pictures: [String] {
+            guard case .parts(let parts) = self else { return [] }
+            return parts.compactMap(\.input?.file).filter { $0.hasSuffix(".jpg") }.map { URL(fileURLWithPath: $0).deletingPathExtension().lastPathComponent }
+        }
     }
 
     /// What to print for one line of the stream, or nil when it says nothing new.
     public mutating func line(for event: String) -> String? {
         guard let event = try? JSONDecoder().decode(Event.self, from: Data(event.utf8)) else { return nil }
         switch event.type {
-        case "user": return event.message.flatMap { progress(in: $0.content.all) }
+        case "user": return event.message.flatMap { news(in: $0.content.all) }
+        case "assistant": return isDetailed ? event.message.flatMap { activity(in: $0.content) } : nil
         case "result":
             hasEnded = true
-            return ending(event.result ?? "", failed: event.isError == true)
+            let result = event.result ?? ""
+            return ending(result.trimmingCharacters(in: .whitespacesAndNewlines) == said ? "" : result, failed: event.isError == true)
         default: return nil
         }
     }
@@ -52,6 +68,20 @@ public struct FilterProgress {
     /// What to print when the stream is over, or nil when the session has said how it ended.
     public func lastLine() -> String? {
         hasEnded ? nil : ending("Claude ended unexpectedly. If there is an error, it is above.", failed: !isDone)
+    }
+
+    private mutating func news(in answer: String) -> String? {
+        let outcome = answer.split(separator: "\n").map(String.init).first { $0.hasPrefix("Saved ") || $0.hasPrefix("Nothing was saved.") }
+        let news = [isDetailed ? outcome : nil, progress(in: answer)].compactMap { $0 }
+        return news.isEmpty ? nil : news.joined(separator: "\n")
+    }
+
+    private mutating func activity(in content: Content) -> String? {
+        let opened = content.pictures.map { $0.hasPrefix("sheet-") ? "Looking at the next photos" : "Looking closer at \($0)" }
+        let text = content.all.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !text.isEmpty { said = text }
+        let lines = (text.isEmpty ? [] : [text]) + opened
+        return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }
 
     private mutating func progress(in answer: String) -> String? {
@@ -66,7 +96,8 @@ public struct FilterProgress {
     private func ending(_ text: String, failed: Bool) -> String { Self.ending(text, isFinished: isDone && !failed) }
 
     static func ending(_ text: String, isFinished: Bool) -> String {
-        if isFinished { return "\n\(text)\n\nFinished. Go back to Clean Pictures and press Review. You can close this window." }
-        return "\n\(text)\n\nStopped before the end. What was marked is saved: press Resume in Clean Pictures to continue."
+        let text = text.isEmpty ? "" : "\n\(text)\n"
+        if isFinished { return "\(text)\nFinished. In Clean Pictures, press Review." }
+        return "\(text)\nStopped before the end. What was marked is saved: press Resume in Clean Pictures to continue."
     }
 }

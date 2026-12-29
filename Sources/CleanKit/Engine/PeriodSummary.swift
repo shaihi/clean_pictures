@@ -4,7 +4,9 @@ import Foundation
 extension PeriodStatus {
     public var headline: String {
         switch stage {
+        case .scan where unfinished > 0: "Scan not finished"
         case .scan: scanned == 0 && deleted == 0 ? "Not scanned" : "\(new.formatted()) new to scan"
+        case .check: "Hidden photos to review"
         case .filter: marked == 0 ? "Ready to filter" : "\(marked.formatted()) of \(toMark.formatted()) filtered"
         case .review: "\(leftToReview.formatted()) to review"
         case .approve: "\(chosen.formatted()) chosen, not approved"
@@ -13,9 +15,18 @@ extension PeriodStatus {
         }
     }
 
+    /// Something was done here already.
+    public var isStarted: Bool { scanned + unfinished + deleted > 0 }
+
+    private var count: Int { inLibrary ?? scanned - deleted }
+    /// How many items there are.
+    public var size: String { "\(count.formatted()) \(count == 1 ? "item" : "items")" }
+
     public var detail: String {
-        let count = inLibrary ?? scanned - deleted
-        let items = "\(count.formatted()) \(count == 1 ? "item" : "items")"
+        if stage == .scan, unfinished > 0 {
+            return inLibrary == nil ? "\(unfinished.formatted()) read" : "\(unfinished.formatted()) of \(max(new, unfinished).formatted()) read"
+        }
+        let items = size
         if deleted > 0 {
             let share = (Double(deleted) / Double(count + deleted)).formatted(.percent.precision(.fractionLength(0)))
             return "\(items) left, \(deleted.formatted()) deleted (\(share))"
@@ -23,16 +34,19 @@ extension PeriodStatus {
         return stage != .scan && new > 0 ? "\(items), \(new.formatted()) not scanned" : items
     }
 
-    /// How far scan, filter, review and delete are, each from 0 to 1.
+    /// How far scan, review of hidden photos, filter, review and delete are, each from 0 to 1.
     public var progress: [Double] {
-        let scan = scanned == 0 && deleted == 0 ? 0 : share(scanned, of: scanned + new)
-        let filter = scan == 0 ? 0 : share(marked, of: toMark)
+        let isScanned = scanned + deleted > 0
+        let scan = unfinished > 0 ? min(share(scanned + unfinished, of: scanned + max(new, unfinished)), 0.99)
+            : isScanned ? share(scanned, of: scanned + new) : 0
+        let check = !isScanned || scan == 0 ? 0 : marked >= toMark ? 1 : share(sendable - toCheck, of: sendable)
+        let filter = !isScanned || scan == 0 ? 0 : share(marked, of: toMark)
         let review = suggested > 0 ? share(reviewed, of: suggested) : filter == 1 ? 1 : 0
         let delete = deleted + approved + chosen > 0 ? share(deleted, of: deleted + approved + chosen)
             : stage == .done ? 1 : 0
         // Whatever comes after an unfinished step cannot be finished either.
-        let open = [scan, filter, review].contains { $0 < 1 }
-        return [scan, filter, review, open ? min(delete, 0.99) : delete]
+        let open = [scan, check, filter, review].contains { $0 < 1 }
+        return [scan, check, filter, review, open ? min(delete, 0.99) : delete]
     }
 
     private func share(_ part: Int, of total: Int) -> Double { total == 0 ? 1 : Double(part) / Double(total) }

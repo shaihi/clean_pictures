@@ -8,6 +8,38 @@ struct YearSection: Identifiable, Equatable {
     var id: Period { year.period }
 }
 
+/// A filter that runs in the app, with what it has said so far.
+struct FilterRun: Equatable {
+    struct Line: Identifiable, Equatable { let id: Int; let text: String }
+    static let longest = 500
+
+    enum Step: Equatable {
+        /// This Mac looks for private photos.
+        case looking(done: Int, total: Int)
+        /// The user decides on the check page what may be sent.
+        case checking
+        case marking
+    }
+
+    let period: Period
+    let assistant: Assistant
+    var step = Step.marking
+    var lines: [Line] = []
+    var isRunning = true
+    var isStopping = false
+
+    func adding(_ text: String) -> FilterRun {
+        var run = self
+        run.lines = (lines + [Line(id: (lines.last?.id ?? 0) + 1, text: text)]).suffix(Self.longest)
+        return run
+    }
+
+    /// A year and its months share their items.
+    func overlaps(_ other: Period) -> Bool {
+        period.year == other.year && (period.month == nil || other.month == nil || period.month == other.month)
+    }
+}
+
 /// State of the window. Refreshes regularly because marking happens in another process.
 @MainActor
 final class AppModel: ObservableObject {
@@ -22,6 +54,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var waitingForSignIn: Period?
     /// True while the assistant is looked for, so that a second click does not open a second session.
     @Published private(set) var isOpeningFilter = false
+    @Published private(set) var filterRun: FilterRun?
     /// Who suggests what to delete.
     @Published private(set) var assistant: Assistant
     let setup: AssistantSetup
@@ -29,6 +62,8 @@ final class AppModel: ObservableObject {
     private let project: Project
     private let engine: Engine
     private var address: ServerAddress?
+    private var isStarted = false
+    private var filterTask: Task<Void, Never>?
     /// The outcome the user has closed.
     private var dismissed: Job?
 
@@ -43,12 +78,78 @@ final class AppModel: ObservableObject {
     }
 
     var isBusy: Bool { job?.running == true }
+    /// What quitting would interrupt.
+    var work: String? {
+        if let run = filterRun, run.isRunning { return "filtering \(run.period.title)" }
+        guard let job, job.running else { return nil }
+        return "\(job.kind == .scan ? "scanning" : "deleting from") \(job.period.title)"
+    }
+    var isFiltering: Bool { filterRun?.isRunning == true }
+    /// One filter at a time, so that a second click never starts a second one.
+    var canFilter: Bool { !isOpeningFilter && !isFiltering }
 
-    func start() async {
-        await attempt { self.address = try await LocalServer(engine: self.engine, page: self.project.reviewPage()).start() }
+    func isScanning(_ period: Period) -> Bool {
+        guard let job, job.running, job.kind == .scan, job.period.year == period.year else { return false }
+        return job.period.month == nil || job.period == period
+    }
+
+    func isFiltering(_ period: Period) -> Bool { isFiltering && filterRun?.overlaps(period) == true }
+
+    var isMarking: Bool { isFiltering && filterRun?.step == .marking }
+
+    /// The page of hidden photos is open for this period, or for a year or month it belongs to.
+    func isWaitingForCheck(_ period: Period) -> Bool { isFiltering(period) && filterRun?.step == .checking }
+
+    func openCheck() { if let filterRun { open(.check, filterRun.period) } }
+
+    /// Work that runs now, for the row or tile it belongs to.
+    struct Activity: Equatable {
+        let text: String
+        let share: Double?
+
+        init(_ word: String, _ done: Int = 0, of total: Int = 0) {
+            text = total > 0 ? "\(done.formatted()) of \(total.formatted())" : word
+            share = total > 0 ? Double(min(done, total)) / Double(total) : nil
+        }
+    }
+
+    func activity(of status: PeriodStatus) -> Activity? {
+        if let job, job.running, job.period == status.period {
+            return job.kind == .scan ? Activity("Scanning…", job.done, of: job.total) : Activity("Confirm in macOS")
+        }
+        if isScanning(status.period) { return Activity("Scanning…") }
+        guard isFiltering(status.period), let run = filterRun else { return nil }
+        switch run.step {
+        case .looking(let done, let total): return Activity("Looking…", done, of: total)
+        case .checking: return nil
+        case .marking: return Activity("Filtering…", status.marked, of: status.toMark)
+        }
+    }
+
+    /// The years that wait for the user first, then those not started, then those that are done.
+    var orderedYears: [YearSection] {
+        func rank(_ year: PeriodStatus) -> Int {
+            activity(of: year) != nil || year.isStarted && year.stage != .done ? 0 : year.stage == .done ? 2 : 1
+        }
+        return [0, 1, 2].flatMap { wanted in sections.filter { rank($0.year) == wanted } }
+    }
+
+    func status(of period: Period) -> PeriodStatus? {
+        sections.flatMap { [$0.year] + $0.months }.first { $0.period == period }
+    }
+
+    /// Follows the work for as long as the app runs, also while the window is closed.
+    func start() {
+        guard !isStarted else { return }
+        isStarted = true
+        Task { await follow() }
+    }
+
+    private func follow() async {
+        await attempt { self.address = try await LocalServer(engine: self.engine, pages: self.project.pages()).start() }
         await reloadLibrary()
         isLoading = false
-        while !Task.isCancelled {
+        while true {
             await refresh()
             try? await Task.sleep(for: .seconds(1))
         }
@@ -62,16 +163,16 @@ final class AppModel: ObservableObject {
 
     /// Tells at once where the photos go, because that differs.
     func choose(_ assistant: Assistant) async {
-        guard assistant != self.assistant, setup.activity == nil, !isOpeningFilter else { return }
+        guard assistant != self.assistant, setup.activity == nil, canFilter else { return }
         self.assistant = assistant
         UserDefaults.standard.set(assistant.rawValue, forKey: Self.assistantKey)
-        notice = "\(assistant.title) suggests what to delete from now on. Filter sends small versions of your photos to \(assistant.company)."
-            + (assistant == .standard ? "" : " In our test it missed more than \(Assistant.standard.title).")
+        notice = "Filter now sends small versions of your photos to \(assistant.company)."
+            + (assistant == .standard ? "" : " It missed more than \(Assistant.standard.title) in our test.")
         await setup.use(assistant)
     }
 
     func filter(_ period: Period) async {
-        guard !isOpeningFilter else { return }
+        guard canFilter else { return }
         isOpeningFilter = true
         defer { isOpeningFilter = false }
         await attempt {
@@ -79,11 +180,80 @@ final class AppModel: ObservableObject {
             let program = try await self.setup.readyProgram()
             self.waitingForSignIn = program == nil ? period : nil
             guard let program else { return }
-            let isFirst = self.sections.allSatisfy { $0.year.marked == 0 }
-            try FilterSession(project: self.project, period: period, assistant: assistant, program: program).open()
-            self.notice = isFirst ? Self.firstFilter(assistant) : nil
+            guard try !self.engine.store(period).isBeingFiltered() else { throw FilterError.alreadyFiltering(period) }
+            self.start(FilterSession(project: self.project, period: period, assistant: assistant, program: program))
         }
     }
+
+    private func start(_ session: FilterSession) {
+        filterRun = FilterRun(period: session.period, assistant: session.assistant)
+        filterTask = Task {
+            do {
+                try await checkPrivatePhotos(of: session.period)
+                filterRun?.step = .marking
+                try await session.run { line in
+                    // The counts above the lines should not be behind what a line says.
+                    await self.refresh()
+                    await self.show(line)
+                }
+            } catch is CancellationError {
+                let isMarking = filterRun?.step == .marking
+                show(isMarking ? "Stopped. What was marked is saved: press Resume to continue."
+                     : "Stopped before anything more was sent. Press Review hidden to continue.")
+            } catch {
+                show((error as? FilterError)?.description ?? error.localizedDescription)
+            }
+            filterRun?.isRunning = false
+            await refresh()
+        }
+    }
+
+    /// Nothing is sent before this Mac has looked for private photos and the user has continued on the check page.
+    private func checkPrivatePhotos(of period: Period) async throws {
+        let check = PrivacyCheck(store: engine.store(period))
+        guard try !check.isDone() else { return }
+        filterRun?.step = .looking(done: 0, total: 0)
+        if !PrivatePicture.usesModel {
+            show("Apple Intelligence is off, so more is missed. Check the page carefully.")
+        }
+        let finder = PrivatePhotoFinder(check: check)
+        try await finder.run { done, total in await self.showLooking(done, total) }
+        filterRun?.step = .checking
+        open(.check, period)
+        try await check.waitForUser(using: finder)
+        // Hidden photos no longer count as waiting for the filter.
+        await refresh()
+    }
+
+    /// From the menu, in any stage. Only the stage itself goes on with the filter.
+    func reviewHidden(_ status: PeriodStatus) async {
+        if isWaitingForCheck(status.period) { return openCheck() }
+        if status.stage == .check { return await filter(status.period) }
+        await attempt {
+            // Favorites that were never looked at can be left.
+            try await PrivatePhotoFinder(check: PrivacyCheck(store: self.engine.store(status.period))).run { _, _ in }
+            self.open(.check, status.period)
+        }
+    }
+
+    private func showLooking(_ done: Int, _ total: Int) { filterRun?.step = .looking(done: done, total: total) }
+
+    private func show(_ line: String) { filterRun = filterRun?.adding(line) }
+
+    func stopFilter() {
+        guard isFiltering else { return }
+        filterRun?.isStopping = true
+        filterTask?.cancel()
+    }
+
+    /// Before quitting: the filter would go on without the app. Does not wait forever.
+    func endFilter() async {
+        stopFilter()
+        let limit = Date.now.addingTimeInterval(50)
+        while isFiltering, Date.now < limit { try? await Task.sleep(for: .milliseconds(100)) }
+    }
+
+    func dismissFilter() { if !isFiltering { filterRun = nil } }
 
     /// Continues with what the user wanted to filter.
     func signIn() async {
@@ -97,18 +267,14 @@ final class AppModel: ObservableObject {
         setup.forgetProblem()
     }
 
-    func review(_ period: Period) {
+    func open(_ page: WebPage, _ period: Period) {
         guard let address else { return }
-        NSWorkspace.shared.open(address.reviewURL(period))
+        NSWorkspace.shared.open(address.url(of: page, period))
     }
 
     func dismissJob() {
         dismissed = job
         job = nil
-    }
-
-    private static func firstFilter(_ assistant: Assistant) -> String {
-        "\(assistant.title) is working in Terminal, and the progress shows here too. Leave Terminal open until it is done."
     }
 
     private func refresh() async {
@@ -127,7 +293,7 @@ final class AppModel: ObservableObject {
             problem = nil
             try await work()
         } catch {
-            problem = error.localizedDescription
+            problem = (error as? FilterError)?.description ?? error.localizedDescription
         }
         await refresh()
     }

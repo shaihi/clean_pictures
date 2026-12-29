@@ -16,6 +16,7 @@ final class FlowTests: XCTestCase {
             makeItem(1, group: 1), makeItem(2, group: 1, albums: ["Trip"]), makeItem(3), makeItem(4, favorite: true),
         ]))
         for id in 1...4 { try savePreview(id) }
+        try store.passEverything()
     }
 
     private func savePreview(_ id: Int) throws {
@@ -51,10 +52,12 @@ final class FlowTests: XCTestCase {
         let text = try FilterCommands(store: store, lessons: lessons).next()
         let listed = text.components(separatedBy: "\n").filter { $0.hasPrefix("video ") }
         XCTAssertEqual(listed, [
-            "video 2: \(store.framesSheet(2).path)",
-            "video 3: \(store.preview(3).path)",
+            "video 2: \(store.sheets.path)/video-2.jpg",
+            "video 3: \(store.sheets.path)/video-3.jpg",
         ], "a video without frames falls back to its preview, and a locked one needs no judging")
         XCTAssertTrue(text.contains("VIDEO RULES"))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: store.sheets.path).sorted(),
+                       ["1.jpg", "sheet-1-4.jpg", "video-2.jpg", "video-3.jpg"])
     }
 
     func testABatchWithoutVideosHasNoVideoRules() throws {
@@ -66,6 +69,20 @@ final class FlowTests: XCTestCase {
         let model = try ReviewCommands(store: store, lessons: lessons).model()
         XCTAssertEqual(model.groups.map(\.section), [Reason.similar.title, ReviewModel.maybeTitle])
         XCTAssertEqual(model.groups[0].cards.map(\.id), [1, 2])
+    }
+
+    func testTheReviewKnowsTheOrderOfTheChoices() throws {
+        try markAll()
+        let review = ReviewCommands(store: store, lessons: lessons)
+        func order(_ id: Int) throws -> Int? {
+            try review.model().groups.flatMap(\.cards).first { $0.id == id }?.order
+        }
+        XCTAssertNil(try order(2))
+        try review.decide([Decision(id: 2, delete: true)])
+        try review.decide([Decision(id: 3, delete: false)])
+        XCTAssertLessThan(try XCTUnwrap(order(2)), try XCTUnwrap(order(3)))
+        try review.decide([Decision(id: 2, delete: false)])
+        XCTAssertGreaterThan(try XCTUnwrap(order(2)), try XCTUnwrap(order(3)), "a changed choice is the latest one")
     }
 
     func testNothingIsDeletedWithoutApproval() async throws {

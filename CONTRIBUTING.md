@@ -28,10 +28,12 @@ A month works too: `./clean scan 2024-03`.
 | Folder | |
 |---|---|
 | `Sources/PhotoCullCore` | groups similar shots and scores them |
-| `Sources/CleanKit` | scan, marks, review page and its local server, deletion |
+| `Sources/CleanKit` | scan, search for private photos, marks, the pages in the browser and their local server, deletion |
 | `Sources/CleanPictures` | the app window and the command line |
 | `tools/measure-run.py` | time, tokens and API-equivalent cost of a year or month marked by Claude, for a copy built from source |
+| `tools/benchmark.py` | scores a model on photos whose owner has already decided. The photos are private and not included; tests: `python3 -m unittest discover -s tools` |
 | `tools/make-icon.swift` | draws the icon |
+| `tools/video/make.sh` | makes the tutorial GIF and the promo video, with CC0 photos and made-up answers |
 
 ## Release
 

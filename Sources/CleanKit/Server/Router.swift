@@ -1,10 +1,10 @@
 import Foundation
 
-/// Answers the requests of the review page and of the command line.
+/// Answers the requests of the pages and of the command line.
 actor Router {
     nonisolated let token: String
     private let engine: Engine
-    private let page: Data
+    private let pages: [WebPage: Data]
     private var port: UInt16 = 0
     /// Videos being prepared, so that asking twice does not export twice.
     private var exports: [URL: Task<Void, Error>] = [:]
@@ -12,8 +12,8 @@ actor Router {
     private var fetching: [Period: Task<Void, Never>] = [:]
     private static let parallelFetches = 3
 
-    init(engine: Engine, page: Data, token: String) {
-        self.engine = engine; self.page = page; self.token = token
+    init(engine: Engine, pages: [WebPage: Data], token: String) {
+        self.engine = engine; self.pages = pages; self.token = token
     }
 
     func setPort(_ port: UInt16) { self.port = port }
@@ -22,6 +22,8 @@ actor Router {
     private struct DecideBody: Decodable { let period: Period; let decisions: [Decision] }
     private struct ApproveBody: Decodable { let period: Period; let delete: [Int] }
     private struct UndecideBody: Decodable { let period: Period; let ids: [Int] }
+    private struct ChooseBody: Decodable { let period: Period; let ids: [Int]; let hide: Bool }
+    private struct PassBody: Decodable { let period: Period; let seen: [Int] }
 
     func respond(to request: HTTPRequest) async -> HTTPResponse {
         // The host check stops other websites from reaching this server through a rebound name.
@@ -32,6 +34,8 @@ actor Router {
             return try await route(request)
         } catch is DecodingError {
             return .error(400, "The request was not understood.")
+        } catch let error as PrivacyError {
+            return .error(409, error.localizedDescription)
         } catch let error as EngineError {
             return .error(409, error.localizedDescription)
         } catch {
@@ -41,8 +45,19 @@ actor Router {
 
     private func route(_ request: HTTPRequest) async throws -> HTTPResponse {
         switch (request.method, request.path) {
-        case ("GET", "/review"):
+        case ("GET", "/review"), ("GET", "/check"):
+            guard let page = WebPage(rawValue: String(request.path.dropFirst())).flatMap({ pages[$0] }) else { return .error(404, "Not found") }
             return HTTPResponse(type: "text/html; charset=utf-8", headers: ["Cache-Control": "no-store"], body: page)
+        case ("GET", "/api/check"):
+            return try .json(try check(try period(request)).model())
+        case ("POST", "/api/check/choose"):
+            let body = try JSON.decoder.decode(ChooseBody.self, from: request.body)
+            try check(body.period).choose(body.ids, hide: body.hide)
+            return try .json(["ok": true])
+        case ("POST", "/api/check/pass"):
+            let body = try JSON.decoder.decode(PassBody.self, from: request.body)
+            try check(body.period).pass(seen: Set(body.seen))
+            return try .json(["ok": true])
         case ("GET", "/api/review"):
             let model = try review(try period(request)).model()
             fetchVideos(of: model)
@@ -51,7 +66,7 @@ actor Router {
             return try .json(try await names(request))
         case ("GET", "/api/status"):
             return try .json(try await engine.overview())
-        case ("GET", "/preview"), ("GET", "/large"), ("GET", "/video"):
+        case ("GET", "/preview"), ("GET", "/frames"), ("GET", "/large"), ("GET", "/video"):
             return try await media(request)
         case ("POST", "/api/decide"):
             let body = try JSON.decoder.decode(DecideBody.self, from: request.body)
@@ -93,6 +108,8 @@ actor Router {
         switch request.path {
         case "/preview":
             return try .file(store.preview(id), type: "image/jpeg", range: range)
+        case "/frames":
+            return try .file(VideoInstructions.picture(of: item, store: store), type: "image/jpeg", range: range)
         case "/large":
             let file = store.media.appendingPathComponent("\(id).jpg")
             if !FileManager.default.fileExists(atPath: file.path) {
@@ -162,6 +179,8 @@ actor Router {
         defer { exports[file] = nil }
         try await task.value
     }
+
+    private func check(_ period: Period) -> PrivacyCheck { PrivacyCheck(store: engine.store(period)) }
 
     private func review(_ period: Period) -> ReviewCommands {
         ReviewCommands(store: engine.store(period), lessons: engine.lessons)

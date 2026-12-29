@@ -6,8 +6,8 @@ public struct ServerAddress: Codable, Sendable {
     public let port: UInt16
     public let token: String
 
-    public func reviewURL(_ period: Period) -> URL {
-        URL(string: "http://127.0.0.1:\(port)/review?period=\(period)&t=\(token)")!
+    public func url(of page: WebPage, _ period: Period) -> URL {
+        URL(string: "http://127.0.0.1:\(port)/\(page.rawValue)?period=\(period)&t=\(token)")!
     }
 
     static func file(in dataDirectory: URL) -> URL { dataDirectory.appendingPathComponent("server.json") }
@@ -27,7 +27,7 @@ public struct ServerAddress: Codable, Sendable {
     }
 }
 
-/// Serves the review page on this Mac only.
+/// Serves the pages on this Mac only.
 public final class LocalServer: Sendable {
     private let router: Router
     private let dataDirectory: URL
@@ -35,10 +35,10 @@ public final class LocalServer: Sendable {
     /// Used again after a restart, so that a review page that is still open keeps working.
     private let previous: ServerAddress?
 
-    public init(engine: Engine, page: Data) {
+    public init(engine: Engine, pages: [WebPage: Data]) {
         dataDirectory = engine.dataDirectory
         previous = ServerAddress.load(from: engine.dataDirectory).flatMap { $0.port > 1023 && $0.token.count >= 32 ? $0 : nil }
-        router = Router(engine: engine, page: page, token: previous?.token ?? Self.makeToken())
+        router = Router(engine: engine, pages: pages, token: previous?.token ?? Self.makeToken())
     }
 
     /// Starts listening, on the previous port when it is free, and keeps running until the process ends.

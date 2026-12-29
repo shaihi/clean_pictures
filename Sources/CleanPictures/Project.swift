@@ -22,9 +22,11 @@ struct Project {
 
     var library: any PhotoLibrary { trialFolder.map { FolderLibrary(folder: $0) } ?? PhotoKitLibrary() }
 
-    func reviewPage() throws -> Data {
-        guard let url = Bundle.main.url(forResource: "review", withExtension: "html") ?? ReviewPage.developmentURL
-        else { throw CocoaError(.fileNoSuchFile) }
-        return try Data(contentsOf: url)
+    func pages() throws -> [WebPage: Data] {
+        try Dictionary(uniqueKeysWithValues: WebPage.allCases.map { page in
+            guard let url = Bundle.main.url(forResource: page.rawValue, withExtension: "html") ?? page.developmentURL
+            else { throw CocoaError(.fileNoSuchFile) }
+            return (page, try Data(contentsOf: url))
+        })
     }
 }

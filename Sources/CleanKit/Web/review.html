@@ -11,7 +11,7 @@
   body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: var(--page); color: #f2f2f3;
          font: 14px/1.4 -apple-system, sans-serif; overflow: hidden; -webkit-font-smoothing: antialiased; }
   header, footer { display: flex; align-items: center; background: var(--bar); }
-  header { flex-wrap: wrap; gap: 10px 18px; padding: 10px 18px; border-bottom: 1px solid #000; }
+  header { flex-wrap: wrap; gap: 10px 14px; padding: 10px 18px; border-bottom: 1px solid #000; }
   footer { flex-wrap: wrap; justify-content: center; gap: 4px 20px; padding: 9px 18px; border-top: 1px solid #000;
            color: var(--quiet); font-size: 13px; }
   h1 { font-size: 17px; line-height: 1.25; margin: 0; }
@@ -77,10 +77,11 @@
 <header>
   <div class="heading"><h1 id="title"></h1><div id="section"></div></div>
   <div class="steps">
-    <button id="previous" title="Previous (↑)" aria-label="Previous">‹</button>
+    <button id="previous" title="Previous (↑). The first is followed by the last." aria-label="Previous">‹</button>
     <span id="count"></span>
-    <button id="next" title="Next, without accepting (↓)" aria-label="Next">›</button>
+    <button id="next" title="Next, without accepting (↓). The last is followed by the first." aria-label="Next">›</button>
   </div>
+  <button id="undo" title="Take back the group you accepted last (U). Press again for the one before.">Undo</button>
   <span class="space"></span>
   <div class="filters">
     <label>Album<select id="album"></select></label>
@@ -89,7 +90,7 @@
       <option value="photos">Photos</option>
       <option value="videos">Videos</option>
     </select></label>
-    <label>Show<select id="filter">
+    <label title="Reviewed starts with the latest">Show<select id="filter">
       <option value="open">To review</option>
       <option value="done">Reviewed</option>
       <option value="all">Everything</option>
@@ -128,7 +129,7 @@ let preparing = new AbortController();
 let queue = [];            // ids of the groups in the current view
 let position = 0;
 let focus = 0;
-let undoStack = [];
+let latest = 0;            // grows with every choice, like the order the app saves
 let confirmingGroup = null;
 let busy = false;
 
@@ -136,6 +137,9 @@ const media = (kind, id) => `/${kind}?period=${period}&id=${id}&t=${token}`;
 const groupOf = id => model.groups.find(group => group.id === id);
 const current = () => groupOf(queue[position]);
 const isDone = group => group.cards.filter(c => c.verdict !== "keep").every(c => c.decided !== undefined);
+/// When the group was last decided: a higher number is later, and 0 is never.
+const orderOf = group => Math.max(0, ...group.cards.map(card => card.order ?? 0));
+const lastAccepted = () => model.groups.filter(group => isDone(group) && orderOf(group)).reduce((a, b) => a && orderOf(a) >= orderOf(b) ? a : b, null);
 const marked = () => model.groups.flatMap(group => group.cards).filter(card => card.verdict !== "keep");
 
 async function call(path, body) {
@@ -184,6 +188,9 @@ function say(text) {
 async function load() {
   model = await call(`/api/review?period=${period}`);
   choices = new Map(model.groups.flatMap(g => g.cards).map(c => [c.id, !c.locked && (c.decided ?? c.verdict === "delete")]));
+  // The app counts from 0, and 0 means never here.
+  model.groups.flatMap(g => g.cards).forEach(c => { if (c.order !== undefined) c.order += 1; });
+  latest = Math.max(0, ...model.groups.map(orderOf));
   const albums = [...new Set(model.groups.flatMap(g => g.cards).flatMap(c => c.albums))].sort();
   $("album").replaceChildren(new Option("All", ""), ...albums.map(name => new Option(name, name)));
   rebuild();
@@ -194,7 +201,8 @@ function rebuild(keepId) {
   const album = $("album").value;
   const show = $("filter").value;
   const kind = $("kind").value;
-  queue = model.groups
+  const groups = show === "done" ? [...model.groups].sort((a, b) => orderOf(b) - orderOf(a)) : model.groups;
+  queue = groups
     .filter(g => !album || g.cards.some(c => c.albums.includes(album)))
     .filter(g => !kind || (kind === "videos") === g.cards.some(c => c.video))
     .filter(g => show === "all" || (show === "done") === isDone(g))
@@ -217,8 +225,8 @@ function draw() {
   $("approve").disabled = busy || deleting === 0;
   $("section").textContent = group ? group.section : "";
   $("count").textContent = `${group ? position + 1 : 0} of ${queue.length}`;
-  $("previous").disabled = !group || position === 0;
-  $("next").disabled = !group || position >= queue.length - 1;
+  $("previous").disabled = $("next").disabled = queue.length < 2;
+  $("undo").disabled = !lastAccepted();
   if (!group) return drawEmpty();
   loadNames(group);
   prepareVideos(group);
@@ -296,7 +304,7 @@ function drawCard(card, index) {
     return element;
   };
   const when = new Date(card.date).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
-  const why = [card.locked && "Favorite or edited", card.verdict === "maybe" && "Maybe", card.note].filter(Boolean).join(": ");
+  const why = [card.locked && "Favorite or edited", card.hidden ? "Private, not sent" : card.verdict === "maybe" && "Maybe", card.note].filter(Boolean).join(": ");
   const where = [card.burst && `Burst of ${card.burst}`, when, card.albums.join(", ")].filter(Boolean).join(" · ");
   const reason = document.createElement("span");
   reason.className = "why";
@@ -359,23 +367,26 @@ async function accept() {
   confirmingGroup = null;
   say("");
   const chosen = new Map(decisions.map(d => [d.id, d.delete]));
-  group.cards.forEach(card => { if (chosen.has(card.id)) card.decided = chosen.get(card.id); });
-  undoStack.push(group.id);
+  latest += 1;
+  group.cards.forEach(card => { if (chosen.has(card.id)) Object.assign(card, { decided: chosen.get(card.id), order: latest }); });
   if ($("filter").value === "open") queue.splice(position, 1); else position += 1;
-  if (position >= queue.length) position = Math.max(0, queue.length - 1);
+  if (position >= queue.length) position = 0;
   focus = 0;
   draw();
 }
 
 async function undo() {
-  const id = undoStack.at(-1);
-  if (!id) return say("Nothing to undo.");
-  const group = groupOf(id);
+  const group = lastAccepted();
+  if (!group) return say("Nothing to undo.");
   await call("/api/undecide", { period, ids: group.cards.map(card => card.id) });
-  undoStack.pop();
-  group.cards.forEach(card => { delete card.decided; });
+  group.cards.forEach(card => { delete card.decided; delete card.order; });
   say("");
-  rebuild(id);
+  rebuild(group.id);
+  if (current() === group) return;
+  // The view hides this group, for example because it lists only reviewed ones.
+  $("album").value = $("kind").value = "";
+  $("filter").value = "open";
+  rebuild(group.id);
 }
 
 async function approve() {
@@ -394,7 +405,7 @@ async function approve() {
 function move(step) {
   confirmingGroup = null;
   say("");
-  position = Math.min(Math.max(0, position + step), Math.max(0, queue.length - 1));
+  position = queue.length ? (position + step + queue.length) % queue.length : 0;
   focus = 0;
   draw();
 }
@@ -494,6 +505,7 @@ document.addEventListener("keydown", onKey);
 $("zoom").onclick = event => { if (event.target.tagName !== "VIDEO") closeZoom(); };
 $("approve").onclick = event => { event.target.blur(); guarded(approve); };
 $("previous").onclick = event => { event.target.blur(); if (!busy) move(-1); };
+$("undo").onclick = event => { event.target.blur(); guarded(undo); };
 $("next").onclick = event => { event.target.blur(); if (!busy) move(1); };
 for (const id of ["album", "kind", "filter"]) $(id).onchange = event => { event.target.blur(); rebuild(); };
 addEventListener("resize", () => model && draw());

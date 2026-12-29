@@ -12,7 +12,7 @@ struct CommandLineTool {
       scan <period>     save previews and group similar shots (through the app)
       filter <period> [assistant]   open Terminal with the session that marks the period
                         (assistant: claude, codex or gemini; claude when left out)
-      judge <period> <assistant>   what Terminal runs for codex and gemini
+      judge <period> <assistant>   what a filter runs for codex and gemini
       next <period>     show the next batch to judge
       mark <period> <json>   record the marks of that batch and show the next one
       delete <period>   delete the approved list (through the app; macOS asks first)
@@ -38,7 +38,9 @@ struct CommandLineTool {
 
     private func output(_ arguments: [String]) async throws -> String {
         guard let command = arguments.first else { return Self.usage }
-        if command == "progress" { return progress() }
+        if command == "progress" { return progress(arguments) }
+        if command == "hold" { return try hold(arguments) }
+        if command == "looks-private" { return try await looksPrivate(arguments.dropFirst()) }
         if command == "status", arguments.count == 1 { return try status() }
         let counts = ["mark": 3...3, "filter": 2...3][command] ?? 2...2
         guard counts.contains(arguments.count), let period = Period(arguments[1]) else { return Self.usage }
@@ -62,6 +64,12 @@ struct CommandLineTool {
             return try await AppClient(project: project).send(command, period: period)
         default: return Self.usage
         }
+    }
+
+    /// Tells what the search for private photos thinks of pictures, for measuring it.
+    private func looksPrivate(_ pictures: ArraySlice<String>) async throws -> String {
+        for picture in pictures { print("\(try await PrivatePicture.look(at: [URL(fileURLWithPath: picture)]).rawValue) \(picture)") }
+        return PrivatePicture.usesModel ? "With the model of macOS." : "With labels only."
     }
 
     private func readyProgram(of assistant: Assistant) async throws -> URL {
@@ -94,9 +102,25 @@ struct CommandLineTool {
         return end.isFinished ? 0 : 1
     }
 
+    /// Becomes the given program, which keeps other filters away from the period until it ends: the lock stays
+    /// with the process and whatever it starts.
+    private func hold(_ arguments: [String]) throws -> String {
+        guard arguments.count > 2, let period = Period(arguments[1]) else { return Self.usage }
+        guard let lock = try YearStore(dataDirectory: project.data, period: period).filterLock()
+        else { throw FilterError.alreadyFiltering(period) }
+        guard fcntl(lock.fileDescriptor, F_SETFD, 0) == 0 else { throw CocoaError(.fileLocking) }
+        // This thread keeps signals away, and the program would inherit that and could not be stopped politely.
+        var none = sigset_t()
+        sigemptyset(&none)
+        pthread_sigmask(SIG_SETMASK, &none, nil)
+        var words = arguments.dropFirst(2).map { strdup($0) } + [nil]
+        execv(arguments[2], &words)
+        throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .ENOENT)
+    }
+
     /// Follows a filter session that is piped in.
-    private func progress() -> String {
-        var progress = FilterProgress()
+    private func progress(_ arguments: [String]) -> String {
+        var progress = FilterProgress(isDetailed: arguments.last == "detailed")
         while let event = readLine() {
             if let line = progress.line(for: event) { print(line) }
         }
