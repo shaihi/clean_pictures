@@ -310,7 +310,7 @@ private actor FixedLibrary: PhotoLibrary {
     init(assets: [SourceAsset], stopsAfter: Int = .max) { all = assets; left = stopsAfter }
     func authorize() {}
     func countsByMonth() -> [Period: ItemCount] { [:] }
-    func assets(in period: Period) -> [SourceAsset] { all.filter { period.interval!.contains($0.date) } }
+    func assets(in period: Period) -> [SourceAsset] { all.filter { period.interval!.start <= $0.date && $0.date < period.interval!.end } }
     func preview(_ localId: String, maxPixels: Int) async throws -> CGImage {
         guard left > 0 else {
             withUnsafeCurrentTask { $0?.cancel() }
