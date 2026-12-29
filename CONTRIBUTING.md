@@ -37,7 +37,9 @@ A month works too: `./clean scan 2024-03`.
 
 ## Release
 
-1. Set the number in `VERSION` and describe the changes in `CHANGELOG.md`.
+1. Set the number in `VERSION` and in the release badge at the top of `README.md` (a test compares them), and describe the changes in `CHANGELOG.md`.
 2. Push to `main`, then push a tag: `git tag v$(cat VERSION) && git push origin v$(cat VERSION)`.
 
 GitHub then runs the tests, builds the app and publishes the release.
+
+The promo in the README is an upload, because GitHub plays no video from the repo itself. After changing `docs/promo.mp4`, upload it with `gh issue comment 1 --attach docs/promo.mp4` and put the new address in the README.

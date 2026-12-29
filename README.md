@@ -2,13 +2,13 @@
 <h1 align="center">Clean Pictures</h1>
 <p align="center">Clean up Apple Photos one year or one month at a time. Claude, GPT or Gemini suggests what to delete, you decide, and nothing goes without your approval.</p>
 <p align="center">
-  <a href="https://github.com/shaihi/clean_pictures/releases/latest"><img src="https://img.shields.io/github/v/release/shaihi/clean_pictures" alt="Latest release"></a>
+  <a href="https://github.com/shaihi/clean_pictures/releases/latest"><img src="https://img.shields.io/badge/release-v0.13.0-blue" alt="Latest release: 0.13.0"></a>
   <a href="https://github.com/shaihi/clean_pictures/actions/workflows/ci.yml"><img src="https://github.com/shaihi/clean_pictures/actions/workflows/ci.yml/badge.svg" alt="Tests"></a>
   <img src="https://img.shields.io/badge/macOS-15%2B-blue" alt="macOS 15 or later">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license"></a>
 </p>
 
-<p align="center"><a href="docs/promo.mp4"><img src="docs/promo.jpg" width="720" alt="Watch the promo, 38 seconds, with sound"></a></p>
+https://github.com/user-attachments/assets/b2a600c4-6607-4eb5-afd1-2f8596711c00
 
 ![The review page: three similar photos of a dog, one marked keep and two marked delete, each with a reason](docs/review.jpg)
 
