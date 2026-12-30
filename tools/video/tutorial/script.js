@@ -175,6 +175,10 @@ async function* tutorial() {
   yield 14;
   step(6, "Finished months shrink to a strip, finished years to a row");
   yield 34;
+  step(6, "Favorites and edited photos stay, unless you allow them in Settings");
+  yield 6;
+  yield* click($("gear"), () => { $("settings").hidden = false; });
+  yield 44;
 }
 
 const run = tutorial();

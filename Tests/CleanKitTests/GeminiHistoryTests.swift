@@ -68,7 +68,7 @@ final class GeminiHistoryTests: XCTestCase {
         }
         task.cancel()
         do { _ = try await task.value; XCTFail("it was stopped") } catch { XCTAssertTrue(error is CancellationError, "\(error)") }
-        XCTAssertEqual(kill(try XCTUnwrap(process), 0), -1, "the program must not go on")
+        XCTAssertTrue(hasEnded(try XCTUnwrap(process)), "the program must not go on")
         try assertOnlyOursIsGone()
     }
 

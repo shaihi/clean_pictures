@@ -13,6 +13,12 @@ final class KeyWindow: NSWindow {
 
 let total = 64, sendable = 62, suggested = 13, approved = 12
 
+/// Room for deleted items of usual sizes: about one in twenty is a video.
+func space(_ deleted: Int) -> SavedSpace {
+    let videos = deleted / 20
+    return SavedSpace(photos: Int64(deleted - videos) * 2_900_000, videos: Int64(videos) * 61_000_000)
+}
+
 func year(_ number: Int, items: Int, change: (inout PeriodStatus) -> Void = { _ in }) -> YearSection {
     var status = PeriodStatus(period: Period(year: number))
     status.inLibrary = items
@@ -27,6 +33,7 @@ func done(_ number: Int, items: Int, deleted: Int) -> YearSection {
         status.scanned = items + deleted; status.sendable = items + deleted
         status.toMark = items + deleted; status.marked = items + deleted
         status.markedDelete = deleted; status.reviewed = deleted; status.deleted = deleted
+        status.saved = space(deleted)
     }
 }
 
@@ -54,7 +61,7 @@ func period(_ period: Period, items: Int, _ progress: Progress) -> PeriodStatus 
     status.markedDelete = deletable
     status.reviewed = progress == .reviewing ? deletable / 3 : deletable
     if progress == .approved { status.approved = deletable }
-    if progress == .done { status.deleted = deletable; status.inLibrary = items - deletable }
+    if progress == .done { status.deleted = deletable; status.inLibrary = items - deletable; status.saved = space(deletable) }
     return status
 }
 
@@ -83,7 +90,7 @@ let monthly: [YearSection] = {
             year.inLibrary = (year.inLibrary ?? 0) + (month.inLibrary ?? 0)
             year.new += month.new; year.scanned += month.scanned; year.sendable += month.sendable; year.toMark += month.toMark
             year.marked += month.marked; year.markedDelete += month.markedDelete; year.reviewed += month.reviewed
-            year.approved += month.approved; year.deleted += month.deleted
+            year.approved += month.approved; year.deleted += month.deleted; year.saved = year.saved + month.saved
         }
         return YearSection(year: year, months: months)
     }
@@ -183,7 +190,7 @@ let monthly: [YearSection] = {
     try await shoot("approved", approvedState)
     try await shoot("deleting", job: Job(kind: .delete, period: period), approvedState)
     // The year flies to the others, 30 pictures a second. Written afterwards, because that takes longer than a frame.
-    set { filtered(&$0); $0.reviewed = suggested; $0.deleted = approved; $0.inLibrary = total - approved }
+    set { filtered(&$0); $0.reviewed = suggested; $0.deleted = approved; $0.inLibrary = total - approved; $0.saved = space(approved) }
     let clock = ContinuousClock(), start = clock.now
     var flight: [NSBitmapImageRep?] = []
     for frame in 1...102 {
@@ -199,6 +206,12 @@ let monthly: [YearSection] = {
     show(.months)
     window.contentView = hosted(width: 960, height: 530)
     for _ in 0..<3 { try await save("by-month") }
+
+    // The Settings window, for the end of the tutorial.
+    let settings = NSHostingView(rootView: CandidateSettings(model: model).environment(\.controlActiveState, .key))
+    window.contentView = settings
+    window.setContentSize(settings.fittingSize)
+    for _ in 0..<3 { try await save("settings") }
 
     // The pictures in the README.
     (model.job, model.filterRun) = (nil, nil)

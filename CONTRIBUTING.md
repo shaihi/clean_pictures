@@ -44,4 +44,6 @@ Releases are public and every user is offered the update, so the owner decides w
 2. Run `swift test` and commit.
 3. Run `tools/release.sh`. It takes about 7 minutes: it opens the pull request, waits for the tests, merges, pushes the tag, waits until GitHub has built and published the release, and checks the download. After a failure, fix the cause and run it again. `tools/release.sh --check` only checks that everything is ready.
 
+The script stops when the app's windows or pages changed after the pictures and videos in the README were made. Remake them with `tools/video/make.sh`, or add `--media-fine` when nothing in them looks different.
+
 The promo in the README is an upload, because GitHub plays no video from the repo itself. After changing `docs/promo.mp4`, upload it with `gh issue comment 1 --attach docs/promo.mp4` and put the new address in the README.

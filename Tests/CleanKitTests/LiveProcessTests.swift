@@ -53,6 +53,6 @@ final class LiveProcessTests: XCTestCase {
         XCTAssertLessThan(Date().timeIntervalSince(begin), 5)
         let printed = await lines.all
         let child = try XCTUnwrap(printed.first.flatMap { Int32($0) })
-        XCTAssertEqual(kill(child, 0), -1)
+        XCTAssertTrue(hasEnded(child))
     }
 }
