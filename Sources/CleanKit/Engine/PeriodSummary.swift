@@ -49,5 +49,10 @@ extension PeriodStatus {
         return [scan, check, filter, review, open ? min(delete, 0.99) : delete]
     }
 
+    /// How much of what was suggested has been reviewed, from 0 to 1.
+    public var reviewShare: Double { min(share(reviewed, of: suggested), 1) }
+    /// Rounded down, so it says 100 only when nothing is left.
+    public var reviewPercent: Int { suggested == 0 ? 100 : min(reviewed * 100 / suggested, 100) }
+
     private func share(_ part: Int, of total: Int) -> Double { total == 0 ? 1 : Double(part) / Double(total) }
 }

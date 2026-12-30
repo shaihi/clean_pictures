@@ -28,7 +28,7 @@ function step(number, caption) {
   $("caption").textContent = caption;
 }
 
-/// The middle of an element on the stage, also of one inside the browser page.
+/// The middle of an element on the stage, also of one inside the page window.
 function middle(element) {
   const area = element.getBoundingClientRect();
   const point = { x: area.left + area.width / 2, y: area.top + area.height / 2 };
@@ -65,12 +65,13 @@ async function* stepAside() {
   for (let frame = 0; frame < 3; frame++) { pointer = { x: pointer.x - 6, y: pointer.y + 24 }; place(); yield 1; }
 }
 
-async function open(url, width) {
+async function open(url, width, title) {
+  $("pageTitle").textContent = title;
   const zoom = 880 / width;
   Object.assign($("page").style, { width: `${width}px`, height: `${486 / zoom}px`, transform: `scale(${zoom})` });
   await new Promise(resolve => { $("page").onload = resolve; $("page").src = url; });
   await wait(300);
-  $("browser").hidden = false;
+  $("pageWindow").hidden = false;
   await ready($("page").contentDocument);
 }
 
@@ -105,7 +106,7 @@ async function* tutorial() {
   yield* click($("button"), () => screen("look-00"));
   yield* stepAside();
   for (let count = 0; count <= 8; count += 1) { await screen(`look-0${count}`); yield 1; }
-  await open("/check?period=2026&t=demo", 1040);
+  await open("/check?period=2026&t=demo", 1040, "Hidden photos of 2026");
   step(2, "Hairless cats are a false alarm: select them…");
   yield 16;
   const cats = [...page().querySelectorAll(".tile:not([hidden]) .choose")];
@@ -120,7 +121,7 @@ async function* tutorial() {
   step(2, "Look through the rest. Nothing leaves your Mac until you press Send.");
   yield 22;
   yield* click(page().getElementById("continue"));
-  $("browser").hidden = true;
+  $("pageWindow").hidden = true;
 
   step(3, "Claude, GPT or Gemini suggests what to delete, on your own plan");
   for (let count = 0; count < 12; count += 1) { await screen(`filter-${String(count).padStart(2, "0")}`); yield count ? 4 : 8; }
@@ -129,7 +130,7 @@ async function* tutorial() {
   await screen("filtered", "Review 13");
   yield 6;
   yield* click($("button"), () => {});
-  await open("/review?period=2026&t=demo", 1000);
+  await open("/review?period=2026&t=demo", 1000, "Review 2026");
   page().defaultView.focus();
   step(4, "Similar shots side by side: the best one stays, the rest has a reason");
   yield 32;
@@ -147,7 +148,7 @@ async function* tutorial() {
   yield 8;
   yield* click(page().getElementById("approve"));
   yield 14;
-  $("browser").hidden = true;
+  $("pageWindow").hidden = true;
 
   step(5, "Press Delete, and macOS asks once more");
   await screen("approved", "Delete 12", { red: true });

@@ -58,12 +58,16 @@ final class AppModel: ObservableObject {
     /// Who suggests what to delete.
     @Published private(set) var assistant: Assistant
     let setup: AssistantSetup
+    /// Opens the main window again when it was closed. Only a view can do that.
+    var showMainWindow: () -> Void = {}
 
     private let project: Project
     private let engine: Engine
     private var address: ServerAddress?
     private var isStarted = false
     private var filterTask: Task<Void, Never>?
+    private lazy var pages = PageWindows(onFinish: { [weak self] in self?.finish($0) },
+                                         onProblem: { [weak self] in self?.problem = $0 })
     /// The outcome the user has closed.
     private var dismissed: Job?
 
@@ -100,7 +104,8 @@ final class AppModel: ObservableObject {
     /// The page of hidden photos is open for this period, or for a year or month it belongs to.
     func isWaitingForCheck(_ period: Period) -> Bool { isFiltering(period) && filterRun?.step == .checking }
 
-    func openCheck() { if let filterRun { open(.check, filterRun.period) } }
+    /// Back to the page as the user left it.
+    func openCheck() { if let filterRun { open(.check, filterRun.period, isFresh: false) } }
 
     /// Work that runs now, for the row or tile it belongs to.
     struct Activity: Equatable {
@@ -126,13 +131,17 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// The years that wait for the user first, then those not started, then those that are done.
-    var orderedYears: [YearSection] {
-        func rank(_ year: PeriodStatus) -> Int {
-            activity(of: year) != nil || year.isStarted && year.stage != .done ? 0 : year.stage == .done ? 2 : 1
-        }
-        return [0, 1, 2].flatMap { wanted in sections.filter { rank($0.year) == wanted } }
+    /// Nothing is left to do, and nothing runs.
+    private func isDone(_ year: PeriodStatus) -> Bool { year.stage == .done && activity(of: year) == nil }
+
+    /// The years that wait for the user first, then those not started.
+    var openYears: [YearSection] {
+        let open = sections.filter { !isDone($0.year) }
+        func isActive(_ year: PeriodStatus) -> Bool { year.isStarted || activity(of: year) != nil }
+        return open.filter { isActive($0.year) } + open.filter { !isActive($0.year) }
     }
+
+    var doneYears: [YearSection] { sections.filter { isDone($0.year) } }
 
     func status(of period: Period) -> PeriodStatus? {
         sections.flatMap { [$0.year] + $0.months }.first { $0.period == period }
@@ -267,9 +276,23 @@ final class AppModel: ObservableObject {
         setup.forgetProblem()
     }
 
-    func open(_ page: WebPage, _ period: Period) {
+    func open(_ page: WebPage, _ period: Period, isFresh: Bool = true) {
         guard let address else { return }
-        NSWorkspace.shared.open(address.url(of: page, period))
+        pages.show(.init(kind: page, period: period), at: address.url(of: page, period), isFresh: isFresh)
+    }
+
+    /// The user has sent the photos, or approved a review with nothing left in it.
+    private func finish(_ page: PageWindows.Page) {
+        // First, because closing the last window can quit the app.
+        showMainWindow()
+        pages.close(page)
+        Task {
+            await refresh()
+            guard page.kind == .review else { return }
+            notice = (status(of: page.period)?.approved ?? 0) > 0
+                ? "The list of \(page.period.title) is saved. Nothing is deleted until you press Delete."
+                : "The review of \(page.period.title) is saved. There is nothing to delete."
+        }
     }
 
     func dismissJob() {

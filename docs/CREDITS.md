@@ -1,10 +1,4 @@
-# Photos in the screenshots
-
-CC0 (public domain dedication), from Wikimedia Commons. The extra shots are altered copies made for the demo.
-
-- [Golden Retriever Chewing A Stick](https://commons.wikimedia.org/wiki/File:Golden_Retriever_Chewing_A_Stick.jpg) by Cheetyuh
-
-# Photos in the tutorial and the promo
+# Photos in the review picture, the tutorial and the promo
 
 CC0 (public domain dedication). The blurred, dark, cropped and crooked shots are altered copies; the receipt and the chat are drawn. The promo's music and sounds are computed by `tools/video/promo/soundtrack.py`.
 

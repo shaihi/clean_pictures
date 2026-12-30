@@ -32,7 +32,7 @@ public final class LocalServer: Sendable {
     private let router: Router
     private let dataDirectory: URL
     private let queue = DispatchQueue(label: "clean.server")
-    /// Used again after a restart, so that a review page that is still open keeps working.
+    /// Used again after a restart, so that whatever still has the old address keeps working.
     private let previous: ServerAddress?
 
     public init(engine: Engine, pages: [WebPage: Data]) {

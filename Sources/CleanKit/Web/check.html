@@ -85,6 +85,7 @@ let dragged = false;        // the click that ends a drag is none
 let zoomed = null;
 let saving = Promise.resolve(); // one after another, so that the last click wins
 let failed = false;           // a choice could not be saved
+let isStale = false;          // the page shows an error, or no longer what is saved
 
 async function call(path, body) {
   const response = await fetch(path, {
@@ -97,6 +98,10 @@ async function call(path, body) {
   return answer;
 }
 
+/// The app then closes this page.
+/// The app asks this when the user opens the page again. Loading it drops the selection.
+const mayReload = isFresh => isFresh || isStale;
+const tellFinished = () => window.webkit?.messageHandlers?.finished?.postMessage(null);
 const say = text => { $("message").textContent = text; };
 const image = picture => `/${picture.video ? "frames" : "preview"}?period=${period}&id=${picture.id}&t=${token}`;
 
@@ -319,6 +324,7 @@ function step(direction) {
 }
 
 function finish(title, text) {
+  isStale = true;
   pictures = [];
   selected.clear();
   undos.length = 0;
@@ -377,8 +383,10 @@ $("continue").onclick = async () => {
   if (failed) return draw();
   try {
     await call("/api/check/pass", { period, seen: pictures.filter(picture => !picture.hidden).map(picture => picture.id) });
-    finish("Saved", "Clean Pictures goes on. You can close this page.");
+    finish("Saved", "Clean Pictures goes on.");
+    tellFinished();
   } catch (error) {
+    isStale = true;
     say(error.message);
     draw();
   }

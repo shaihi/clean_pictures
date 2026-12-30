@@ -2,6 +2,17 @@
 
 Versions follow [semantic versioning](https://semver.org).
 
+## Unreleased
+
+- **Review hidden** and **Review** open in windows of the app instead of in your browser. They close by themselves when you press Send, or Approve with nothing left to review, and the main window comes back with the next step. Your photos no longer end up in the history or cache of your browser.
+- A calmer review. A photo to delete has a red halo and a small bin in its corner, a photo to decide about has an orange halo, and a photo to keep has none. The reason is below it. The main button says what Enter will do, such as "Keep 1, delete 2". Undo, Keep all and Delete all are buttons too, the other keys are under **?**, and one menu holds what to show, the album and the type.
+- **Terms of Use**: you use the app at your own risk. It asks you to agree once, before it opens your library. Read them again under **Help**.
+- New **File** menu: Reload Library (⌘R) and Close (⌘W).
+- The **Review** button in the main window is a ring that fills up and shows the percentage you have reviewed. It turns from orange to green as you get further. Point at it to see how many are left.
+- Finished years are in a colorful **Well done!** stack at the bottom. A year that gets done flies there, with confetti. With Reduce Motion on in macOS, nothing flies.
+- When you keep everything, the review ends with **Done**. Before, it told you to press Approve, but the button did not work.
+- **Approve** tells you when you changed a photo without accepting it, also one that was suggested to stay.
+
 ## 0.13.0 - 2026-12-29
 
 - Changing your mind in the review no longer means going through everything again. **Undo** takes back the groups you accepted, one by one, also after the page was closed. **Reviewed** lists the latest first, and the arrows go round from the last group to the first and back.

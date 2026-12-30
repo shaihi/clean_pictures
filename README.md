@@ -8,9 +8,9 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license"></a>
 </p>
 
-https://github.com/user-attachments/assets/b2a600c4-6607-4eb5-afd1-2f8596711c00
+https://github.com/user-attachments/assets/d3c5fb02-1aa0-4d0f-b873-26deeb2a2e8c
 
-![The review page: three similar photos of a dog, one marked keep and two marked delete, each with a reason](docs/review.jpg)
+![The review window: three similar photos of a dog, one to keep and two to delete, with a red halo and a reason](docs/review.jpg)
 
 - **Finds** near-duplicates, blurry shots, old screenshots, receipts and pointless videos, and says why.
 - **Keeps the best** of similar shots, judged by faces and expressions.
@@ -29,11 +29,11 @@ You need macOS 15 or later and a plan with one of these. No API key.
 
 1. Download the DMG from the [latest release](https://github.com/shaihi/clean_pictures/releases/latest) and drag **Clean Pictures** to Applications.
 2. Open it. macOS blocks it, because it is not notarized by Apple. Go to **System Settings > Privacy & Security** and choose **Open Anyway**.
-3. Allow **full access** to Photos.
+3. Agree to the [Terms of Use](TERMS.md) and allow **full access** to Photos.
 4. For GPT or Gemini, choose it at the top right.
 5. If the app asks, choose **Install** to add the company's own program (300 to 440 MB).
 
-Steps 2 and 3 come back after each update.
+After each update, macOS blocks the app and asks for Photos again.
 
 ## Use
 
@@ -44,7 +44,7 @@ Pick a year or a month. A button shows the next step.
 1. **Scan** makes small previews and groups similar shots.
 2. **Review hidden** shows which private photos the app will hold back. Check both tabs, **Hidden** and **To send**, then press **Send**. Nothing is sent before that.
 3. **Filter** lets the model suggest what to delete. Keep the app open. If it stops, press **Resume**.
-4. **Review** the suggestions, then press **Approve**. This deletes nothing yet.
+4. **Review** the suggestions: a red halo means delete, orange means the model is not sure. Then press **Approve**. This deletes nothing yet.
 5. **Delete** what you approved. macOS asks you to confirm every 500 items.
 
 | Key in the review | |
@@ -110,4 +110,4 @@ See [CONTRIBUTING](CONTRIBUTING.md) for the command line, tests and releases.
 
 [Open an issue](https://github.com/shaihi/clean_pictures/issues/new/choose) or read the [changelog](CHANGELOG.md).
 
-[MIT license](LICENSE). Photos in the screenshots are CC0 ([credits](docs/CREDITS.md)). Not affiliated with Apple, Anthropic, OpenAI or Google.
+You use Clean Pictures at your own risk: see the [Terms of Use](TERMS.md). The code has the [MIT license](LICENSE). Photos in the screenshots are CC0 ([credits](docs/CREDITS.md)). Not affiliated with Apple, Anthropic, OpenAI or Google.

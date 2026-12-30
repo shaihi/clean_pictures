@@ -2,6 +2,18 @@ import XCTest
 @testable import CleanKit
 
 final class PeriodTests: XCTestCase {
+    func testReviewPercentReachesAHundredOnlyWhenNothingIsLeft() {
+        var status = PeriodStatus(period: Period(year: 2019))
+        XCTAssertEqual(status.reviewPercent, 100, "nothing was suggested")
+        status.markedDelete = 1_000
+        XCTAssertEqual(status.reviewPercent, 0)
+        status.reviewed = 999
+        XCTAssertEqual(status.reviewPercent, 99)
+        status.reviewed = 1_000
+        XCTAssertEqual(status.reviewPercent, 100)
+        XCTAssertEqual(status.reviewShare, 1)
+    }
+
     func testReadsYearsAndMonths() {
         XCTAssertEqual(Period("2021"), Period(year: 2021))
         XCTAssertEqual(Period("2021-03"), Period(year: 2021, month: 3))
