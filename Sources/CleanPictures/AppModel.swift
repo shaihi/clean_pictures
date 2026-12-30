@@ -43,11 +43,17 @@ struct FilterRun: Equatable {
 /// State of the window. Refreshes regularly because marking happens in another process.
 @MainActor
 final class AppModel: ObservableObject {
+    struct Problem: Equatable {
+        let text: String
+        /// Where it happened, for a report.
+        let step: ProblemReport.Step?
+    }
+
     /// Newest year first; the months of a year in calendar order.
     @Published private(set) var sections: [YearSection] = []
     @Published private(set) var job: Job?
     @Published private(set) var isLoading = true
-    @Published var problem: String?
+    @Published var problem: Problem?
     /// Something to know that is not a problem.
     @Published var notice: String?
     /// What to filter once the user has signed in.
@@ -68,7 +74,7 @@ final class AppModel: ObservableObject {
     private var isStarted = false
     private var filterTask: Task<Void, Never>?
     private lazy var pages = PageWindows(onFinish: { [weak self] in self?.finish($0) },
-                                         onProblem: { [weak self] in self?.problem = $0 })
+                                         onProblem: { [weak self] in self?.problem = Problem(text: $0, step: nil) })
     /// The outcome the user has closed.
     private var dismissed: Job?
 
@@ -170,9 +176,9 @@ final class AppModel: ObservableObject {
 
     func reloadLibrary() async { await attempt { try await self.engine.refreshCounts() } }
 
-    func scan(_ period: Period) async { await attempt { _ = try await self.engine.scan(period) } }
+    func scan(_ period: Period) async { await attempt(.scan) { _ = try await self.engine.scan(period) } }
 
-    func delete(_ period: Period) async { await attempt { _ = try await self.engine.delete(period) } }
+    func delete(_ period: Period) async { await attempt(.delete) { _ = try await self.engine.delete(period) } }
 
     /// Tells at once where the photos go, because that differs.
     func choose(_ assistant: Assistant) async {
@@ -188,7 +194,7 @@ final class AppModel: ObservableObject {
         guard canFilter else { return }
         isOpeningFilter = true
         defer { isOpeningFilter = false }
-        await attempt {
+        await attempt(.filter) {
             let assistant = self.assistant
             let program = try await self.setup.readyProgram()
             self.waitingForSignIn = program == nil ? period : nil
@@ -242,7 +248,7 @@ final class AppModel: ObservableObject {
     func reviewHidden(_ status: PeriodStatus) async {
         if isWaitingForCheck(status.period) { return openCheck() }
         if status.stage == .check { return await filter(status.period) }
-        await attempt {
+        await attempt(.reviewHidden) {
             // Favorites that were never looked at can be left.
             try await PrivatePhotoFinder(check: PrivacyCheck(store: self.engine.store(status.period))).run { _, _ in }
             self.open(.check, status.period)
@@ -315,12 +321,12 @@ final class AppModel: ObservableObject {
         if current != sections { sections = current }
     }
 
-    private func attempt(_ work: @escaping () async throws -> Void) async {
+    private func attempt(_ step: ProblemReport.Step? = nil, _ work: @escaping () async throws -> Void) async {
         do {
             problem = nil
             try await work()
         } catch {
-            problem = (error as? FilterError)?.description ?? error.localizedDescription
+            problem = Problem(text: (error as? FilterError)?.description ?? error.localizedDescription, step: step)
         }
         await refresh()
     }

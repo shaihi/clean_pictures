@@ -108,6 +108,6 @@ See [CONTRIBUTING](CONTRIBUTING.md) for the command line, tests and releases.
 
 ## Help
 
-[Open an issue](https://github.com/shaihi/clean_pictures/issues/new/choose) or read the [changelog](CHANGELOG.md).
+Choose **Report a Problem** in the app, [open an issue](https://github.com/shaihi/clean_pictures/issues/new/choose) or read the [changelog](CHANGELOG.md).
 
 You use Clean Pictures at your own risk: see the [Terms of Use](TERMS.md). The code has the [MIT license](LICENSE). Photos in the screenshots are CC0 ([credits](docs/CREDITS.md)). Not affiliated with Apple, Anthropic, OpenAI or Google.
