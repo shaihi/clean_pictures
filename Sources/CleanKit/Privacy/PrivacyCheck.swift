@@ -35,7 +35,7 @@ public struct PrivacyCheck: Sendable {
 
     public init(store: YearStore) { self.store = store }
 
-    /// What a filter could still send: everything to judge, and favorites or edited shots shown next to similar ones.
+    /// What a filter could still send: everything to judge, and locked shots shown next to similar ones.
     func candidates() throws -> [Item] {
         let members = try store.members()
         let settled = Set(try store.marks().map(\.id)).union(try store.deletions().map(\.id))

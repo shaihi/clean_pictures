@@ -61,6 +61,9 @@ public actor FolderLibrary: PhotoLibrary {
         })
     }
 
+    /// The folder counts as an album.
+    public func inAlbums(_ localIds: [String]) -> Set<String> { Set(localIds) }
+
     public func liveState(_ localIds: [String]) -> [String: LiveState] {
         Dictionary(uniqueKeysWithValues: localIds.filter { !deleted.contains($0) }.map { ($0, LiveState()) })
     }

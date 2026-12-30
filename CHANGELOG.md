@@ -2,6 +2,10 @@
 
 Versions follow [semantic versioning](https://semver.org).
 
+## 1.3.0 - 2026-12-30
+
+- **Settings** (Command-comma, or the gear in the toolbar) decides whether favorites, edited items and items in your albums may be suggested for deletion. As before, only those in albums may, until you change it. An item that becomes a favorite or is edited after you approved it is still not deleted. For an edited item, any later change counts, because Photos does not tell what changed. Scanning again makes a new preview of an item that was edited since, and asks for a new choice about it. A finished year or month whose previews are removed stays finished; scan it again to include it.
+
 ## 1.2.0 - 2026-12-30
 
 - **Well done!** shows how much space you saved, for photos and videos apart, in total and for every year. Point at a finished month to see it there. The movie of a Live Photo counts as a part of the photo. Sizes are read when you delete, so items deleted with an earlier version are not counted, and the total then says "at least". macOS frees the space when the items leave Recently Deleted, after about 30 days.

@@ -38,10 +38,12 @@ public struct Scanner: Sendable {
         try store.prepare()
         progress(ScanProgress(step: "Reading library", done: 0, total: 0))
         let assets = try await library.assets(in: store.period)
-        let before = try store.scan()?.items ?? []
+        let scanned = try store.scan()
+        let before = scanned?.items ?? []
         let known = Dictionary(before.map { ($0.localId, $0.id) }, uniquingKeysWith: { $1 })
         let numbers = Self.numbers(for: assets, known: known.merging(try store.numbers()) { $1 })
         try store.save(numbers: numbers)
+        try forgetOutdated(assets, before: scanned)
         // Another month can have an unfinished scan too, which is kept.
         let started = try store.startedScan()
         let own = Dictionary(uniqueKeysWithValues: assets.map {
@@ -66,6 +68,34 @@ public struct Scanner: Sendable {
     }
 
     // MARK: - Steps
+
+    /// An item that became a favorite after the user chose to delete it needs a new choice, and one that was
+    /// edited, or got its original back, looks different from what was judged.
+    private func forgetOutdated(_ assets: [SourceAsset], before: YearScan?) throws {
+        guard let before else { return }
+        let now = Dictionary(assets.map { ($0.localId, $0) }, uniquingKeysWith: { $1 })
+        let known = before.items.compactMap { item in now[item.localId].map { ($0, item) } }
+        let favorites = Set(known.filter { $0.isFavorite && !$1.isFavorite }.map(\.1.id))
+        let chosen = favorites.intersection(try store.decisions().filter(\.delete).map(\.id))
+        if !chosen.isEmpty { try store.undecide(chosen) }
+        try store.forget(pictures: Set(known.filter(looksDifferent).map(\.1.id)))
+        // Saved right away: a scan that is stopped and continued must not forget what was done in between.
+        guard known.contains(where: { $0.isFavorite != $1.isFavorite || $0.isEdited != $1.isEdited }) else { return }
+        try store.save(scan: YearScan(year: before.year, scannedAt: before.scannedAt, items: before.items.map { item in
+            guard let asset = now[item.localId] else { return item }
+            var item = item
+            item.isFavorite = asset.isFavorite
+            item.isEdited = asset.isEdited
+            return item
+        }))
+    }
+
+    /// Photos does not tell when an edited item was edited once more, so any change since its preview counts.
+    private func looksDifferent(_ asset: SourceAsset, _ item: Item) -> Bool {
+        if asset.isEdited != item.isEdited { return true }
+        guard asset.isEdited, let modified = asset.modified, let seen = store.previewDate(item.id) else { return false }
+        return modified > seen
+    }
 
     private func savePreviews(
         _ assets: [SourceAsset], numbers: [String: Int], progress: @escaping @Sendable (ScanProgress) -> Void

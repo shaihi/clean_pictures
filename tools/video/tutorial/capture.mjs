@@ -34,7 +34,7 @@ const review = {
   groups: groups.map(([section, ...rows], number) => ({
     id: `g${number}`, section, similar: section === "Similar shots",
     cards: rows.map(([name, note]) => ({
-      id: names.indexOf(name), date: date(number * 3), video: false, duration: 0, locked: false, albums: [], hidden: false,
+      id: names.indexOf(name), date: date(number * 3), video: false, duration: 0, locked: false, distinction: null, albums: [], hidden: false,
       verdict: note === "keep" ? "keep" : "delete", note: note === "keep" ? undefined : note,
     })),
   })),

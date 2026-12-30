@@ -46,7 +46,8 @@ public final class PhotoKitLibrary: PhotoLibrary {
                 isScreenshot: asset.mediaSubtypes.contains(.photoScreenshot),
                 isLive: asset.mediaSubtypes.contains(.photoLive),
                 burstId: asset.burstIdentifier,
-                burstCount: asset.burstIdentifier.map(Self.burstCount), albums: albums[asset.localIdentifier] ?? []))
+                burstCount: asset.burstIdentifier.map(Self.burstCount), albums: albums[asset.localIdentifier] ?? [],
+                modified: asset.modificationDate))
         }
         return assets
     }
@@ -108,11 +109,25 @@ public final class PhotoKitLibrary: PhotoLibrary {
         return sizes
     }
 
+    public func inAlbums(_ localIds: [String]) async throws -> Set<String> {
+        try await authorize()
+        var found: Set<String> = []
+        PHAsset.fetchAssets(withLocalIdentifiers: localIds, options: nil).enumerateObjects { asset, _, _ in
+            PHAssetCollection.fetchAssetCollectionsContaining(asset, with: .album, options: nil).enumerateObjects { album, _, stop in
+                // The same albums that a scan reads.
+                guard album.assetCollectionSubtype == .albumRegular else { return }
+                found.insert(asset.localIdentifier)
+                stop.pointee = true
+            }
+        }
+        return found
+    }
+
     public func liveState(_ localIds: [String]) async throws -> [String: LiveState] {
         try await authorize()
         var states: [String: LiveState] = [:]
         PHAsset.fetchAssets(withLocalIdentifiers: localIds, options: nil).enumerateObjects { asset, _, _ in
-            states[asset.localIdentifier] = LiveState(isFavorite: asset.isFavorite, isEdited: asset.hasAdjustments)
+            states[asset.localIdentifier] = LiveState(isFavorite: asset.isFavorite, isEdited: asset.hasAdjustments, modified: asset.modificationDate)
         }
         return states
     }
