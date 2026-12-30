@@ -58,6 +58,7 @@ final class AppModel: ObservableObject {
     /// Who suggests what to delete.
     @Published private(set) var assistant: Assistant
     let setup: AssistantSetup
+    let updates: Updates
     /// Opens the main window again when it was closed. Only a view can do that.
     var showMainWindow: () -> Void = {}
 
@@ -78,7 +79,9 @@ final class AppModel: ObservableObject {
         assistant = saved ?? .standard
         setup = AssistantSetup(saved ?? .standard)
         self.project = project
+        updates = Updates(canInstall: project.isInstalled)
         engine = Engine(library: project.library, dataDirectory: project.data)
+        updates.isWorking = { [weak self] in self?.work != nil }
     }
 
     var isBusy: Bool { job?.running == true }
@@ -151,6 +154,7 @@ final class AppModel: ObservableObject {
     func start() {
         guard !isStarted else { return }
         isStarted = true
+        updates.start()
         Task { await follow() }
     }
 

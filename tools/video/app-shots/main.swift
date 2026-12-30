@@ -39,6 +39,38 @@ func filtered(_ status: inout PeriodStatus) {
     status.toCheck = 0; status.marked = sendable; status.markedDelete = suggested
 }
 
+/// How far a period of the README pictures is.
+enum Progress { case untouched, scanned, filtering, reviewing, approved, done }
+
+func period(_ period: Period, items: Int, _ progress: Progress) -> PeriodStatus {
+    var status = PeriodStatus(period: period)
+    status.inLibrary = items
+    guard progress != .untouched else { status.new = items; return status }
+    let deletable = items * 2 / 5
+    status.scanned = items; status.sendable = items; status.toMark = items
+    guard progress != .scanned else { status.toCheck = items; return status }
+    status.marked = progress == .filtering ? items * 2 / 5 : items
+    guard progress != .filtering else { return status }
+    status.markedDelete = deletable
+    status.reviewed = progress == .reviewing ? deletable / 3 : deletable
+    if progress == .approved { status.approved = deletable }
+    if progress == .done { status.deleted = deletable; status.inLibrary = items - deletable }
+    return status
+}
+
+/// A library with a year or month in every state.
+let library: [YearSection] = {
+    let states: [Progress] = [.done, .approved, .reviewing, .filtering, .scanned, .untouched]
+    let years: [(Int, Int, Progress)] = [(2026, 287, .scanned), (2025, 1_331, .approved), (2024, 935, .reviewing), (2023, 1_269, .filtering),
+                                         (2022, 309, .untouched), (2021, 1_290, .done), (2020, 804, .done), (2019, 640, .done)]
+    return years.map { number, items, progress in
+        let months = (1...12).map { month in
+            period(Period(year: number, month: month), items: items / 12 + month * 7 % 11, number == 2026 ? states[(month - 1) % 6] : progress)
+        }
+        return YearSection(year: period(Period(year: number), items: items, progress), months: months)
+    }
+}()
+
 @MainActor func render(to folder: URL) async throws {
     let empty = FileManager.default.temporaryDirectory.appendingPathComponent("app-shots-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
@@ -50,15 +82,19 @@ func filtered(_ status: inout PeriodStatus) {
     let window = KeyWindow(contentRect: NSRect(x: -6000, y: 0, width: 960, height: 560),
                            styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
     window.appearance = NSAppearance(named: .darkAqua)
-    window.contentView = NSHostingView(rootView: LibraryView(model: model).frame(width: 960, height: 530).environment(\.controlActiveState, .key)
-        .transaction { $0.animation = nil })
+    /// Goes before the settings of this Mac and is never saved.
+    func show(_ granularity: Granularity) {
+        UserDefaults.standard.setVolatileDomain(["granularity": granularity.rawValue], forName: UserDefaults.argumentDomain)
+    }
+    func hosted(width: CGFloat, height: CGFloat) -> NSView {
+        NSHostingView(rootView: LibraryView(model: model).frame(width: width, height: height).environment(\.controlActiveState, .key)
+            .transaction { $0.animation = nil })
+    }
+    show(.years)
+    window.contentView = hosted(width: 960, height: 530)
     window.orderBack(nil)
 
-    func shoot(_ name: String, job: Job? = nil, run: FilterRun? = nil, _ change: (inout PeriodStatus) -> Void) async throws {
-        model.job = job
-        model.filterRun = run
-        model.sections = [year(2026, items: total, change: change), done(2025, items: 1_331, deleted: 532),
-                          done(2024, items: 935, deleted: 402), done(2023, items: 1_269, deleted: 516), done(2022, items: 804, deleted: 377)]
+    func save(_ name: String) async throws {
         try await Task.sleep(for: .milliseconds(250))
         guard let view = window.contentView else { return }
         view.layoutSubtreeIfNeeded()
@@ -69,6 +105,14 @@ func filtered(_ status: inout PeriodStatus) {
         bitmap.size = size
         view.cacheDisplay(in: view.bounds, to: bitmap)
         try bitmap.representation(using: .png, properties: [:])?.write(to: folder.appendingPathComponent("\(name).png"))
+    }
+
+    func shoot(_ name: String, job: Job? = nil, run: FilterRun? = nil, _ change: (inout PeriodStatus) -> Void) async throws {
+        model.job = job
+        model.filterRun = run
+        model.sections = [year(2026, items: total, change: change), done(2025, items: 1_331, deleted: 532),
+                          done(2024, items: 935, deleted: 402), done(2023, items: 1_269, deleted: 516), done(2022, items: 804, deleted: 377)]
+        try await save(name)
     }
 
     let period = Period(year: 2026)
@@ -110,10 +154,18 @@ func filtered(_ status: inout PeriodStatus) {
     try await shoot("deleted") {
         filtered(&$0); $0.reviewed = suggested; $0.deleted = approved; $0.inLibrary = total - approved
     }
+
+    // The pictures in the README.
+    (model.job, model.filterRun, model.sections) = (nil, nil, library)
+    for granularity in Granularity.allCases {
+        show(granularity)
+        window.contentView = hosted(width: 860, height: 640)
+        window.setContentSize(NSSize(width: 860, height: 640))
+        for _ in 0..<3 { try await save(granularity.rawValue) }
+    }
 }
 
 let folder = URL(fileURLWithPath: CommandLine.arguments[1])
-UserDefaults.standard.register(defaults: ["granularity": "years"])
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 Task { @MainActor in

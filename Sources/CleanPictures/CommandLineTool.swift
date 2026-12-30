@@ -16,6 +16,8 @@ struct CommandLineTool {
       next <period>     show the next batch to judge
       mark <period> <json>   record the marks of that batch and show the next one
       delete <period>   delete the approved list (through the app; macOS asks first)
+      version           the version of the app
+      update            install the newest version (quit the app first)
     """
 
     let project: Project
@@ -41,6 +43,8 @@ struct CommandLineTool {
         if command == "progress" { return progress(arguments) }
         if command == "hold" { return try hold(arguments) }
         if command == "looks-private" { return try await looksPrivate(arguments.dropFirst()) }
+        if command == "version" { return Updates.version?.description ?? "Not built as an app." }
+        if command == "update" { return try await update() }
         if command == "status", arguments.count == 1 { return try status() }
         let counts = ["mark": 3...3, "filter": 2...3][command] ?? 2...2
         guard counts.contains(arguments.count), let period = Period(arguments[1]) else { return Self.usage }
@@ -64,6 +68,15 @@ struct CommandLineTool {
             return try await AppClient(project: project).send(command, period: period)
         default: return Self.usage
         }
+    }
+
+    private func update() async throws -> String {
+        guard let version = Updates.version else { return "Not built as an app." }
+        let updater = Updater(current: version)
+        guard let release = try await updater.newer() else { return "Clean Pictures \(version) is the newest version." }
+        guard project.isInstalled else { return "\(release.tag) is available. This copy is built from source: update that and build again." }
+        try await updater.install(release, over: Bundle.main.bundleURL)
+        return "Updated from \(version) to \(release.tag)."
     }
 
     /// Tells what the search for private photos thinks of pictures, for measuring it.

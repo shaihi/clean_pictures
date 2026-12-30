@@ -21,6 +21,7 @@ struct CleanPicturesApp: App {
                 Button("Reload Library") { Task { await model.reloadLibrary() } }.keyboardShortcut("r")
                     .disabled(agreed < Terms.version)
             }
+            CommandGroup(after: .appInfo) { UpdateCommands(updates: model.updates, isReady: agreed >= Terms.version) }
             CommandGroup(replacing: .help) { TermsButton() }
         }
 
@@ -75,6 +76,7 @@ struct LibraryView: View {
             if let notice = model.notice {
                 Banner(icon: "info.circle.fill", color: .accentColor, text: notice) { model.notice = nil }
             }
+            UpdateBanner(updates: model.updates, work: model.work)
             InstallBanner(setup: model.setup)
             // The rows show what runs; only the months have no row for a whole year.
             if let job = model.job, !job.running || granularity == .months && job.period.month == nil {
@@ -168,6 +170,10 @@ private struct LibrarySummary: View {
         HStack(alignment: .firstTextBaseline, spacing: 18) {
             Figure(value: left, label: "items")
             if deleted > 0 { Figure(value: deleted, label: "deleted") }
+            if let version = Updates.version {
+                Spacer()
+                Text("Version \(version.description)").font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+            }
         }
         .padding(.bottom, 4)
     }

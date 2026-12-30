@@ -14,6 +14,8 @@ sed -i '' -e 's/private(set) //' -e 's/^    func start() {$/    func start() { r
 sed -i '' -e 's/^    func check() async {$/    func check() async { return/' "$work/Sources/CleanPictures/AssistantSetup.swift"
 sed -i '' -e 's/^    public let period: Period$/&\
     public init(kind: Kind, period: Period) { self.kind = kind; self.period = period }/' "$work/Sources/CleanKit/Engine/Engine.swift"
+# Without an app bundle there is no version to show.
+sed -i '' -e "s/^    nonisolated static let version = .*/    nonisolated static let version = AppVersion(\"$(cat "$project/VERSION")\")/" "$work/Sources/CleanPictures/Updates.swift"
 cd "$work"
 swift build --product CleanPictures 2>&1 | grep -E "error|warning: unre|Compiling|Build" | tail -30
 "$(swift build --show-bin-path)/CleanPictures" "$out"
