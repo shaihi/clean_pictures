@@ -2,20 +2,28 @@ import CleanKit
 import SwiftUI
 
 /// A message across the top of the window that stays until it is closed.
-struct Banner: View {
+struct Banner<Action: View>: View {
     let icon: String
     let color: Color
     let text: String
     let close: () -> Void
+    @ViewBuilder var action: () -> Action
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Image(systemName: icon).foregroundStyle(color)
             Text(text).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+            action()
             Button(action: close) { Image(systemName: "xmark") }
                 .buttonStyle(.borderless).help("Close").accessibilityLabel("Close")
         }
         .bannerFrame(color)
+    }
+}
+
+extension Banner where Action == EmptyView {
+    init(icon: String, color: Color, text: String, close: @escaping () -> Void) {
+        self.init(icon: icon, color: color, text: text, close: close) { EmptyView() }
     }
 }
 

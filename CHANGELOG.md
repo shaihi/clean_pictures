@@ -2,6 +2,12 @@
 
 Versions follow [semantic versioning](https://semver.org).
 
+## 1.1.0 - 2026-12-30
+
+- **Report a Problem** in the main window and the Help menu opens the form on GitHub with your versions and model filled in. **Report** on the orange error bar adds the message and the step. No photos or descriptions of them are filled in, and nothing is posted until you send it.
+- **Months** has the **Well done!** stack too: finished years are at the bottom, one row each, and open into their months. In the other years, finished months shrink to slim colored strips below the months that still need you.
+- A scan no longer hangs on Macs with few processor cores.
+
 ## 1.0.0 - 2026-12-30
 
 - **Updates from inside the app.** Once a day it asks GitHub for a new version and offers **Update and Restart**. It checks that the download is the file that was released before it replaces anything. Look yourself with **Check for Updates** in the app menu, where you can also turn the daily check off. This version still has to be installed by hand; the next ones do not.

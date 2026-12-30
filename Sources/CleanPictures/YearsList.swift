@@ -41,10 +41,12 @@ struct YearsList: View {
 }
 
 /// The years that are done, each in its own color.
-private struct WellDone: View {
+struct WellDone: View {
     let years: [YearSection]
     let celebrated: Period?
     let places: Namespace.ID
+    /// Lets every year open into its months.
+    var showsMonths = false
     @ObservedObject var model: AppModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -65,7 +67,7 @@ private struct WellDone: View {
             .accessibilityElement(children: .combine)
             ForEach(Array(years.enumerated()), id: \.element.id) { index, section in
                 let isNew = section.id == celebrated
-                DoneYear(status: section.year, hue: hue(index), model: model)
+                DoneYear(section: section, hue: .doneHue(index, of: years.count), showsMonths: showsMonths, model: model)
                     .scaleEffect(isNew && !reduceMotion ? 1.03 : 1)
                     .overlay { if isNew, !reduceMotion { Confetti().frame(width: 900, height: 700).allowsHitTesting(false) } }
                     .animation(.spring(duration: 0.6, bounce: 0.5), value: isNew)
@@ -78,36 +80,44 @@ private struct WellDone: View {
         }
         .zIndex(1)
     }
-
-    /// From green over blue and purple to orange, however many there are.
-    private func hue(_ index: Int) -> Double {
-        (0.40 + 0.68 * Double(index) / Double(max(years.count, 6))).truncatingRemainder(dividingBy: 1)
-    }
 }
 
 private struct DoneYear: View {
-    let status: PeriodStatus
+    let section: YearSection
     let hue: Double
+    let showsMonths: Bool
     @ObservedObject var model: AppModel
+    @State private var isExpanded = false
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "checkmark.seal.fill").font(.system(size: 18))
-            Text(String(status.period.year)).font(.system(size: 20, weight: .bold, design: .rounded)).monospacedDigit()
-            Text(status.deleted > 0 ? "\(status.deleted.formatted()) deleted" : "Everything kept").font(.callout.weight(.medium))
-            Spacer()
-            StepMenu(status: status, model: model)
+        let status = section.year
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 12) {
+                Image(systemName: "checkmark.seal.fill").font(.system(size: 18))
+                Text(String(status.period.year)).font(.system(size: 20, weight: .bold, design: .rounded)).monospacedDigit()
+                Text(status.doneText).font(.callout.weight(.medium))
+                Spacer()
+                if showsMonths { monthsButton }
+                StepMenu(status: status, model: model)
+            }
+            .padding(.horizontal, 16).padding(.vertical, 7)
+            .doneStyle(hue: hue, cornerRadius: 12)
+            .help(status.detail)
+            if showsMonths, isExpanded { DoneMonths(months: section.months, model: model).padding(.bottom, 6) }
         }
-        .foregroundStyle(.white)
-        .padding(.horizontal, 16).padding(.vertical, 7)
-        .background(LinearGradient(colors: [color(hue), color(hue + 0.09)], startPoint: .leading, endPoint: .trailing), in: .rect(cornerRadius: 12))
-        // The menu is light on every color.
-        .environment(\.colorScheme, .dark)
-        .help(status.detail)
     }
 
-    private func color(_ hue: Double) -> Color {
-        Color(hue: hue.truncatingRemainder(dividingBy: 1), saturation: 0.75, brightness: 0.62)
+    private var monthsButton: some View {
+        Button { isExpanded.toggle() } label: {
+            HStack(spacing: 5) {
+                Text("Months").font(.callout)
+                Image(systemName: "chevron.right").font(.caption.bold()).rotationEffect(.degrees(isExpanded ? 90 : 0))
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Months of \(section.year.period.title)")
+        .accessibilityValue(isExpanded ? "Shown" : "Hidden")
     }
 }
 

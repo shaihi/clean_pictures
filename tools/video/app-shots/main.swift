@@ -71,6 +71,24 @@ let library: [YearSection] = {
     }
 }()
 
+/// By month: a year with most of its months finished, above the years that are.
+let monthly: [YearSection] = {
+    let open: [Int: Progress] = [9: .approved, 10: .reviewing, 11: .filtering, 12: .untouched]
+    return [(2026, 1_290), (2025, 1_331), (2024, 935), (2023, 1_269), (2022, 804), (2021, 640)].map { number, items in
+        let months = (1...12).map { month in
+            period(Period(year: number, month: month), items: items / 12 + month * 17 % 31, number == 2026 ? open[month] ?? .done : .done)
+        }
+        var year = PeriodStatus(period: Period(year: number))
+        for month in months {
+            year.inLibrary = (year.inLibrary ?? 0) + (month.inLibrary ?? 0)
+            year.new += month.new; year.scanned += month.scanned; year.sendable += month.sendable; year.toMark += month.toMark
+            year.marked += month.marked; year.markedDelete += month.markedDelete; year.reviewed += month.reviewed
+            year.approved += month.approved; year.deleted += month.deleted
+        }
+        return YearSection(year: year, months: months)
+    }
+}()
+
 @MainActor func render(to folder: URL) async throws {
     let empty = FileManager.default.temporaryDirectory.appendingPathComponent("app-shots-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
@@ -176,10 +194,17 @@ let library: [YearSection] = {
     for (frame, picture) in flight.enumerated() { try write(picture, String(format: "flight-%03d", frame)) }
     try await save("deleted")
 
+    // The same window by month, for the end of the tutorial and the promo.
+    model.sections = monthly
+    show(.months)
+    window.contentView = hosted(width: 960, height: 530)
+    for _ in 0..<3 { try await save("by-month") }
+
     // The pictures in the README.
-    (model.job, model.filterRun, model.sections) = (nil, nil, library)
+    (model.job, model.filterRun) = (nil, nil)
     for granularity in Granularity.allCases {
         show(granularity)
+        model.sections = granularity == .months ? monthly : library
         window.contentView = hosted(width: 860, height: 640)
         window.setContentSize(NSSize(width: 860, height: 640))
         for _ in 0..<3 { try await save(granularity.rawValue) }

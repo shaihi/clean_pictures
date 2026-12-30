@@ -22,7 +22,10 @@ struct CleanPicturesApp: App {
                     .disabled(agreed < Terms.version)
             }
             CommandGroup(after: .appInfo) { UpdateCommands(updates: model.updates, isReady: agreed >= Terms.version) }
-            CommandGroup(replacing: .help) { TermsButton() }
+            CommandGroup(replacing: .help) {
+                ReportLink(model: model)
+                TermsButton()
+            }
         }
 
         Window("Terms of Use", id: TermsButton.window) { TermsText().frame(minWidth: 480, minHeight: 360) }
@@ -67,11 +70,14 @@ struct LibraryView: View {
     @ObservedObject var model: AppModel
     @AppStorage("granularity") private var granularity = Granularity.years
     @Environment(\.openWindow) private var openWindow
+    @Namespace private var places
 
     var body: some View {
         VStack(spacing: 0) {
             if let problem = model.problem {
-                Banner(icon: "exclamationmark.triangle.fill", color: .orange, text: problem) { model.problem = nil }
+                Banner(icon: "exclamationmark.triangle.fill", color: .orange, text: problem.text, close: { model.problem = nil }) {
+                    ReportLink(title: "Report", model: model, problem: problem)
+                }
             }
             if let notice = model.notice {
                 Banner(icon: "info.circle.fill", color: .accentColor, text: notice) { model.notice = nil }
@@ -122,11 +128,14 @@ struct LibraryView: View {
         if !model.sections.isEmpty {
             ScrollViewReader { scroll in ScrollView {
                 LazyVStack(alignment: .leading, spacing: 10, pinnedViews: .sectionHeaders) {
-                    LibrarySummary(sections: model.sections)
+                    LibrarySummary(model: model)
                     if granularity == .years {
                         YearsList(model: model, scroll: scroll)
                     } else {
-                        ForEach(model.sections) { MonthsOfYear(section: $0, model: model) }
+                        ForEach(model.openYears) { MonthsOfYear(section: $0, model: model) }
+                        if !model.doneYears.isEmpty {
+                            WellDone(years: model.doneYears, celebrated: nil, places: places, showsMonths: true, model: model)
+                        }
                     }
                 }
                 .padding(.horizontal, 20).padding(.vertical, 16)
@@ -162,16 +171,17 @@ private struct AssistantMenu: View {
 
 /// The whole library in one line.
 private struct LibrarySummary: View {
-    let sections: [YearSection]
+    @ObservedObject var model: AppModel
 
     var body: some View {
-        let years = sections.map(\.year)
+        let years = model.sections.map(\.year)
         let left = years.compactMap(\.inLibrary).reduce(0, +), deleted = years.map(\.deleted).reduce(0, +)
         HStack(alignment: .firstTextBaseline, spacing: 18) {
             Figure(value: left, label: "items")
             if deleted > 0 { Figure(value: deleted, label: "deleted") }
+            Spacer()
+            ReportLink(model: model).font(.callout)
             if let version = Updates.version {
-                Spacer()
                 Text("Version \(version.description)").font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
             }
         }

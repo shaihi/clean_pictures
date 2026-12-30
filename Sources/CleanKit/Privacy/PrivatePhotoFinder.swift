@@ -36,7 +36,7 @@ public struct PrivatePhotoFinder: Sendable {
             func addNext() {
                 guard let item = waiting.next() else { return }
                 let pictures = pictures(of: item)
-                group.addTask {
+                group.addTask(executorPreference: BlockingExecutor.shared) {
                     try Task.checkCancellation()
                     return (item.id, try await look(pictures))
                 }
