@@ -116,13 +116,13 @@ public struct Scanner: Sendable {
         try await withThrowingTaskGroup(of: Output.self) { group in
             var waiting = inputs.makeIterator()
             for _ in 0..<Self.parallelJobs {
-                if let input = waiting.next() { group.addTask { try await work(input) } }
+                if let input = waiting.next() { group.addTask(executorPreference: BlockingExecutor.shared) { try await work(input) } }
             }
             var outputs: [Output] = []
             while let output = try await group.next() {
                 outputs.append(output)
                 progress(ScanProgress(step: step, done: outputs.count, total: inputs.count))
-                if let input = waiting.next() { group.addTask { try await work(input) } }
+                if let input = waiting.next() { group.addTask(executorPreference: BlockingExecutor.shared) { try await work(input) } }
             }
             return outputs
         }
