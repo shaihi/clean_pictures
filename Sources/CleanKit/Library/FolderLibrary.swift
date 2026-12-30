@@ -55,6 +55,12 @@ public actor FolderLibrary: PhotoLibrary {
         Dictionary(uniqueKeysWithValues: localIds.filter { !deleted.contains($0) }.map { ($0, url($0).lastPathComponent) })
     }
 
+    public func sizes(_ localIds: [String]) -> [String: Int64] {
+        Dictionary(uniqueKeysWithValues: localIds.compactMap { id in
+            (try? url(id).resourceValues(forKeys: [.fileSizeKey]).fileSize).flatMap { $0 }.map { (id, Int64($0)) }
+        })
+    }
+
     public func liveState(_ localIds: [String]) -> [String: LiveState] {
         Dictionary(uniqueKeysWithValues: localIds.filter { !deleted.contains($0) }.map { ($0, LiveState()) })
     }

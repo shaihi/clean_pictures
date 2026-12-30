@@ -216,6 +216,9 @@ actor FakeLibrary: PhotoLibrary {
     func filenames(_ ids: [String]) -> [String: String] {
         Dictionary(uniqueKeysWithValues: ids.map { ($0, "IMG_\($0).HEIC") })
     }
+    func sizes(_ ids: [String]) -> [String: Int64] {
+        Dictionary(uniqueKeysWithValues: ids.filter { !deleted.contains($0) }.map { ($0, 1_000_000) })
+    }
     func liveState(_ ids: [String]) -> [String: LiveState] {
         Dictionary(uniqueKeysWithValues: ids.filter { !deleted.contains($0) }.map {
             ($0, LiveState(isFavorite: $0 == laterFavorite && !deleted.isEmpty))

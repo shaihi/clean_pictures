@@ -29,7 +29,7 @@ extension PeriodStatus {
         let items = size
         if deleted > 0 {
             let share = (Double(deleted) / Double(count + deleted)).formatted(.percent.precision(.fractionLength(0)))
-            return "\(items) left, \(deleted.formatted()) deleted (\(share))"
+            return "\(items) left, \(deleted.formatted()) deleted (\(share))" + (saved.text.map { ", \($0)" } ?? "")
         }
         return stage != .scan && new > 0 ? "\(items), \(new.formatted()) not scanned" : items
     }
