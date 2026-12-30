@@ -25,6 +25,7 @@ for down in 127 129 134 136 138 140 144; do
   page "0$down" "page-$number-down"; page "0$((down + 1))" "page-$number-up"
   number=$((number + 1))
 done
+cp "$work"/shots/flight-*.png "$public/ui/"
 cp "$work"/photos/*.jpg "$public/photos/"; cp "$project/docs/icon.png" "$public/"
 low "$python" "$here/promo/soundtrack.py" "$public/promo.wav"
 cd "$here/promo"

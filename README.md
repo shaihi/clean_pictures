@@ -8,7 +8,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license"></a>
 </p>
 
-https://github.com/user-attachments/assets/d3c5fb02-1aa0-4d0f-b873-26deeb2a2e8c
+https://github.com/user-attachments/assets/70c99690-1a83-4887-9d8d-ba151b511fef
 
 ![The review window: three similar photos of a dog, one to keep and two to delete, with a red halo and a reason](docs/review.jpg)
 

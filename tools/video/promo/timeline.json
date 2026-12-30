@@ -2,8 +2,8 @@
   "about": "Shared by soundtrack.py and the video, so picture and sound hit together. A step is a sixteenth note; 16 steps are a bar.",
   "bpm": 150,
   "fps": 30,
-  "bars": 24,
-  "scenes": { "pile": 0, "logo": 64, "junk": 96, "best": 176, "decide": 208, "private": 256, "figures": 288, "finale": 320 },
+  "bars": 26,
+  "scenes": { "pile": 0, "logo": 64, "junk": 96, "best": 176, "decide": 208, "private": 256, "figures": 288, "board": 320, "finale": 352 },
   "shutters": [0, 8, 16, 20, 24, 28, 32, 34, 36, 38, 40, 42, 44, 46, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59],
   "enough": 60,
   "stamps": [104, 120, 136, 152, 168],
@@ -12,5 +12,5 @@
   "keys": [216, 220, 224, 228, 232, 236, 244],
   "lock": 264,
   "total": 304,
-  "lastChord": 352
+  "lastChord": 384
 }

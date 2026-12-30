@@ -18,4 +18,5 @@ sed -i '' -e 's/^    public let period: Period$/&\
 sed -i '' -e "s/^    nonisolated static let version = .*/    nonisolated static let version = AppVersion(\"$(cat "$project/VERSION")\")/" "$work/Sources/CleanPictures/Updates.swift"
 cd "$work"
 swift build --product CleanPictures 2>&1 | grep -E "error|warning: unre|Compiling|Build" | tail -30
+rm -f "$out"/*.png
 "$(swift build --show-bin-path)/CleanPictures" "$out"

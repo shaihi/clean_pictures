@@ -2,6 +2,7 @@ import React from "react";
 import { AbsoluteFill, Audio, Composition, Sequence, registerRoot, staticFile, useCurrentFrame } from "remotion";
 import { Backdrop } from "./parts.jsx";
 import { Best } from "./Best.jsx";
+import { Board } from "./Board.jsx";
 import { Decide } from "./Decide.jsx";
 import { Figures } from "./Figures.jsx";
 import { Finale } from "./Finale.jsx";
@@ -11,7 +12,7 @@ import { Pile } from "./Pile.jsx";
 import { Private } from "./Private.jsx";
 import { FPS, FRAMES, frameOf, scenes, shakeAt } from "./time.js";
 
-const PARTS = { pile: Pile, logo: Logo, junk: Junk, best: Best, decide: Decide, private: Private, figures: Figures, finale: Finale };
+const PARTS = { pile: Pile, logo: Logo, junk: Junk, best: Best, decide: Decide, private: Private, figures: Figures, board: Board, finale: Finale };
 
 function Promo() {
   const frame = useCurrentFrame();
