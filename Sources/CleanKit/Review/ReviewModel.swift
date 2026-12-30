@@ -102,7 +102,7 @@ public struct ReviewModel: Encodable, Sendable {
 public enum ReviewError: LocalizedError {
     case outdated
     public var errorDescription: String? {
-        "This page no longer matches the saved choices. Reload it, check, and approve again."
+        "This page no longer matches the saved choices. Close this window, open it again from Clean Pictures, check, and approve again."
     }
 }
 

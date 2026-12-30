@@ -5,64 +5,70 @@
 <meta name="viewport" content="width=device-width">
 <title>Review</title>
 <style>
-  :root { color-scheme: dark; --keep: #30d158; --delete: #ff453a; --maybe: #ffb340; --accent: #0a84ff;
-          --page: #131315; --bar: #1c1c1f; --control: #2c2c30; --line: #3a3a3f; --quiet: #a1a1a8; --caption: 50px; }
+  :root { color-scheme: dark; --maybe: #ffb340; --delete: #ff453a; --accent: #0a84ff;
+          --page: #131315; --bar: #1c1c1f; --control: #2c2c30; --line: #3a3a3f; --quiet: #a1a1a8; --caption: 56px; }
   * { box-sizing: border-box; }
   body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: var(--page); color: #f2f2f3;
          font: 14px/1.4 -apple-system, sans-serif; overflow: hidden; -webkit-font-smoothing: antialiased; }
-  header, footer { display: flex; align-items: center; background: var(--bar); }
-  header { flex-wrap: wrap; gap: 10px 14px; padding: 10px 18px; border-bottom: 1px solid #000; }
-  footer { flex-wrap: wrap; justify-content: center; gap: 4px 20px; padding: 9px 18px; border-top: 1px solid #000;
-           color: var(--quiet); font-size: 13px; }
-  h1 { font-size: 17px; line-height: 1.25; margin: 0; }
-  #section { color: var(--quiet); font-size: 13px; }
-  .heading { min-width: 150px; }
-  .space { flex: 1; }
-  .filters, .steps, .state { display: flex; align-items: center; }
-  .filters { gap: 12px; color: var(--quiet); font-size: 13px; }
-  .state { gap: 10px; margin-left: auto; color: var(--quiet); font-size: 13px; font-variant-numeric: tabular-nums; }
-  .steps { background: var(--control); border-radius: 9px; }
-  .steps button { background: none; border: 0; padding: 4px 14px 7px; font-size: 20px; line-height: 1.1; }
-  #count { min-width: 92px; text-align: center; font-variant-numeric: tabular-nums; }
+  header, footer { display: grid; align-items: center; gap: 10px 14px; background: var(--bar); }
+  header { grid-template-columns: 1fr auto; padding: 11px 20px; border-bottom: 1px solid #000; }
+  footer { grid-template-columns: 1fr auto 1fr; padding: 11px 20px; border-top: 1px solid #000; }
+  footer div { display: flex; gap: 8px; }
+  footer div:last-of-type { justify-content: flex-end; }
+  .heading { min-width: 0; }
+  .heading > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  h1 { font-size: 17px; line-height: 1.3; margin: 0; }
+  #about { min-height: 1.4em; color: var(--quiet); font-size: 13px; }
+  .state { display: flex; align-items: center; gap: 10px; color: var(--quiet); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .state button { font-size: 14px; }
   button, select { font: inherit; color: #f2f2f3; background: var(--control); border: 1px solid var(--line);
-                   border-radius: 9px; padding: 5px 12px; }
-  select { margin-left: 5px; max-width: 170px; }
+                   border-radius: 9px; padding: 5px 12px; white-space: nowrap; }
   button:hover:enabled { background: #3b3b40; }
   button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  button.primary { background: var(--accent); border-color: transparent; font-weight: 600; padding: 7px 16px; }
+  button.primary { background: var(--accent); border-color: transparent; font-weight: 600; }
   button.primary:hover:enabled { background: #3a9bff; }
+  button.sure, button.sure:hover:enabled { background: #d9342b; }
   button:disabled { opacity: .4; }
-  progress { appearance: none; -webkit-appearance: none; width: 110px; height: 6px; border: 0; border-radius: 3px;
+  #accept { min-width: 230px; padding: 7px 16px; font-size: 15px; font-variant-numeric: tabular-nums; }
+  #show { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+  kbd { margin-left: 7px; font: inherit; font-size: 12px; opacity: .6; }
+  progress { appearance: none; -webkit-appearance: none; width: 110px; height: 5px; border: 0; border-radius: 3px;
              overflow: hidden; background: var(--control); }
   progress::-webkit-progress-bar { background: var(--control); }
-  progress::-webkit-progress-value { background: var(--keep); border-radius: 3px; }
-  progress::-moz-progress-bar { background: var(--keep); }
-  main { flex: 1; min-height: 0; padding: 14px; display: grid; gap: 14px; align-content: center; justify-content: center; }
-  .card { position: relative; display: flex; flex-direction: column; border-radius: 12px; overflow: hidden;
-          background: var(--bar); box-shadow: 0 0 0 3px var(--keep); cursor: pointer; }
-  .card.delete { box-shadow: 0 0 0 3px var(--delete); }
-  .card.focus { box-shadow: 0 0 0 3px var(--keep), 0 0 0 7px #fff; }
-  .card.delete.focus { box-shadow: 0 0 0 3px var(--delete), 0 0 0 7px #fff; }
-  .card img { flex: 1; min-height: 0; width: 100%; object-fit: contain; display: block; background: #000; }
-  .caption { height: var(--caption); display: flex; align-items: center; gap: 10px; padding: 0 11px; }
-  .tag { flex: none; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; letter-spacing: .03em;
-         color: #00210a; background: var(--keep); }
-  .delete .tag { background: var(--delete); color: #fff; }
-  .about { min-width: 0; line-height: 1.3; }
-  .about div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .name { font-weight: 600; }
+  progress::-webkit-progress-value { background: var(--quiet); border-radius: 3px; }
+  [popover] { position: fixed; inset: auto; margin: 0; padding: 13px 16px; border: 1px solid var(--line); border-radius: 11px;
+              color: #f2f2f3; background: var(--bar); box-shadow: 0 10px 30px rgba(0,0,0,.6); }
+  [popover]:popover-open { display: grid; grid-template-columns: auto auto; align-items: center; gap: 7px 16px; }
+  #filters select { width: 190px; }
+  #keys { right: 20px; bottom: 66px; }
+  #keys span { color: var(--quiet); }
+  main { flex: 1; min-height: 0; padding: 22px; display: grid; gap: 22px; align-content: center; justify-content: center; }
+  .card { align-self: center; justify-self: center; min-width: 0; max-width: 100%; cursor: pointer; }
+  .picture { position: relative; border-radius: 8px; background: #000; }
+  .picture img { display: block; width: 100%; height: 100%; border-radius: 8px; }
+  /* Orange asks for a decision, red is going to be deleted. The white ring of the chosen photo goes around either. */
+  .maybe { --halo: var(--maybe); }
+  .delete { --halo: var(--delete); }
+  .maybe .picture, .delete .picture { box-shadow: 0 0 0 3px var(--halo), 0 0 16px 5px var(--halo); }
+  .focus .picture { box-shadow: 0 0 0 3px var(--halo, var(--page)), 0 0 0 5px var(--page), 0 0 0 7px #e8e8ea,
+                                0 0 16px 8px var(--halo, transparent); }
+  .badge { position: absolute; right: 9px; top: 9px; width: 28px; height: 28px; padding: 7px; border-radius: 50%;
+           background: rgba(28,28,28,.77); box-shadow: 0 0 0 1px rgba(255,255,255,.19); }
+  .badge svg { display: block; fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  .caption { height: var(--caption); padding-top: 15px; line-height: 1.3; position: relative; }
+  .caption div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .choice { font-weight: 600; }
+  .delete .choice { color: #ff8178; }
   .hint { color: var(--quiet); font-size: 12px; }
   .maybe .why { color: var(--maybe); }
-  .small .caption { gap: 7px; padding: 0 8px; }
-  .small .tag { padding: 2px 7px; font-size: 10px; }
+  .small .caption { font-size: 13px; }
+  .small .badge { right: 6px; top: 6px; width: 22px; height: 22px; padding: 5px; }
   .title { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); padding: 5px 14px;
            border-radius: 999px; background: rgba(0,0,0,.75); }
-  .play { position: absolute; top: calc((100% - var(--caption)) / 2); left: 50%; transform: translate(-50%, -50%);
-          padding: 10px 18px; border: 0; border-radius: 999px; background: rgba(20,20,22,.78); font-weight: 600;
-          white-space: nowrap; cursor: pointer; }
+  .name { font-weight: 600; }
+  .play { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+          padding: 10px 18px; border: 0; border-radius: 999px; background: rgba(20,20,22,.78); font-weight: 600; cursor: pointer; }
   .play:hover:enabled { background: rgba(20,20,22,.95); }
-  kbd { font: inherit; font-size: 12px; background: var(--control); border: 1px solid var(--line); border-radius: 5px;
-        padding: 1px 6px; margin-right: 2px; color: #f2f2f3; }
   #zoom { position: fixed; inset: 0; background: rgba(0,0,0,.95); display: none; align-items: center;
           justify-content: center; }
   #zoom.open { display: flex; }
@@ -75,42 +81,51 @@
 </head>
 <body>
 <header>
-  <div class="heading"><h1 id="title"></h1><div id="section"></div></div>
-  <div class="steps">
-    <button id="previous" title="Previous (↑). The first is followed by the last." aria-label="Previous">‹</button>
-    <span id="count"></span>
-    <button id="next" title="Next, without accepting (↓). The last is followed by the first." aria-label="Next">›</button>
+  <div class="heading"><h1 id="title"></h1><div id="about"></div></div>
+  <div class="state">
+    <progress id="progress" max="1" value="0"></progress><span id="reviewed"></span>
+    <button id="show" popovertarget="filters" title="Choose what to show"></button>
+    <button id="approve"></button>
   </div>
-  <button id="undo" title="Take back the group you accepted last (U). Press again for the one before.">Undo</button>
-  <span class="space"></span>
-  <div class="filters">
-    <label>Album<select id="album"></select></label>
-    <label>Type<select id="kind">
-      <option value="">All</option>
-      <option value="photos">Photos</option>
-      <option value="videos">Videos</option>
-    </select></label>
-    <label title="Reviewed starts with the latest">Show<select id="filter">
-      <option value="open">To review</option>
-      <option value="done">Reviewed</option>
-      <option value="all">Everything</option>
-    </select></label>
-  </div>
-  <div class="state"><progress id="progress" max="1" value="0"></progress><span id="reviewed"></span></div>
-  <button id="approve" class="primary"></button>
 </header>
+<div id="filters" popover>
+  <label for="filter" title="Reviewed starts with the latest">Show</label><select id="filter">
+    <option value="open">To review</option>
+    <option value="done">Reviewed</option>
+    <option value="all">Everything</option>
+  </select>
+  <label for="album">Album</label><select id="album"></select>
+  <label for="kind">Type</label><select id="kind">
+    <option value="">All</option>
+    <option value="photos">Photos</option>
+    <option value="videos">Videos</option>
+  </select>
+</div>
 <div id="message" role="status"></div>
 <main id="cards"></main>
 <footer>
-  <span><kbd>Enter</kbd> accept, next</span>
-  <span><kbd>←</kbd> <kbd>→</kbd> choose</span>
-  <span><kbd>Space</kbd> keep / delete</span>
-  <span><kbd>Z</kbd> enlarge or play</span>
-  <span><kbd>K</kbd> keep all</span>
-  <span><kbd>D</kbd> delete all</span>
-  <span><kbd>U</kbd> undo</span>
-  <span><kbd>↑</kbd> <kbd>↓</kbd> skip</span>
+  <div><button id="undo" title="Take back the group you accepted last. Press again for the one before.">Undo<kbd>U</kbd></button></div>
+  <div>
+    <button id="previous" title="Previous (↑). The first is followed by the last." aria-label="Previous">‹</button>
+    <button id="accept" class="primary"></button>
+    <button id="next" title="Next, without accepting (↓). The last is followed by the first." aria-label="Next">›</button>
+  </div>
+  <div>
+    <button id="keepAll">Keep all<kbd>K</kbd></button>
+    <button id="deleteAll">Delete all<kbd>D</kbd></button>
+    <button id="help" popovertarget="keys" aria-label="Keyboard shortcuts" title="Keyboard shortcuts">?</button>
+  </div>
 </footer>
+<div id="keys" popover>
+  <b>Enter</b><span>Accept, next</span>
+  <b>← →</b><span>Choose a photo</span>
+  <b>Space</b><span>Keep or delete it</span>
+  <b>Z</b><span>Enlarge or play</span>
+  <b>K</b><span>Keep all</span>
+  <b>D</b><span>Delete all</span>
+  <b>U</b><span>Undo</span>
+  <b>↑ ↓</b><span>Previous, next</span>
+</div>
 <div id="zoom"></div>
 <script>
 "use strict";
@@ -119,16 +134,19 @@ const period = params.get("period");
 const token = params.get("t");
 const $ = id => document.getElementById(id);
 
-const CAPTION = 50;        // height of the text below a picture, as in the style sheet
+const CAPTION = 56;        // height of the text below a picture, as in the style sheet
+const GAP = 22;            // room between pictures and around them, as in the style sheet, for their halos
 
 let model = null;
 let choices = new Map();   // item id -> true when it is to be deleted
 const filenames = new Map(); // item id -> original filename, fetched for the groups on screen
+const shapes = new Map();    // item id -> width and height of its preview, so a redraw does not jump
 const prepared = new Set();  // ids of videos that are ready
 let preparing = new AbortController();
 let queue = [];            // ids of the groups in the current view
 let position = 0;
 let focus = 0;
+let side = 0;              // room for a picture, in both directions
 let latest = 0;            // grows with every choice, like the order the app saves
 let confirmingGroup = null;
 let busy = false;
@@ -136,11 +154,15 @@ let busy = false;
 const media = (kind, id) => `/${kind}?period=${period}&id=${id}&t=${token}`;
 const groupOf = id => model.groups.find(group => group.id === id);
 const current = () => groupOf(queue[position]);
-const isDone = group => group.cards.filter(c => c.verdict !== "keep").every(c => c.decided !== undefined);
+/// Waits for the user. Favorites and edited pictures always stay, so there is nothing to decide about them.
+const isMarked = card => card.verdict !== "keep" && !card.locked;
+const isDone = group => group.cards.filter(isMarked).every(c => c.decided !== undefined);
 /// When the group was last decided: a higher number is later, and 0 is never.
 const orderOf = group => Math.max(0, ...group.cards.map(card => card.order ?? 0));
 const lastAccepted = () => model.groups.filter(group => isDone(group) && orderOf(group)).reduce((a, b) => a && orderOf(a) >= orderOf(b) ? a : b, null);
-const marked = () => model.groups.flatMap(group => group.cards).filter(card => card.verdict !== "keep");
+const marked = () => model.groups.flatMap(group => group.cards).filter(isMarked);
+const isFinished = () => marked().every(card => card.decided !== undefined);
+const approvable = () => model.groups.flatMap(group => group.cards).filter(card => card.decided === true);
 
 async function call(path, body) {
   const response = await fetch(path, {
@@ -185,9 +207,16 @@ function say(text) {
   $("message").classList.toggle("open", Boolean(text));
 }
 
+/// What is saved for a card: the decision of the user, or else the suggestion.
+const savedChoice = card => !card.locked && (card.decided ?? card.verdict === "delete");
+/// A group with a choice that was not accepted yet.
+const unsavedGroup = () => model?.groups.find(g => g.cards.some(c => choices.get(c.id) !== savedChoice(c)));
+/// The app asks this when the user opens the page again.
+const mayReload = () => !unsavedGroup();
+
 async function load() {
   model = await call(`/api/review?period=${period}`);
-  choices = new Map(model.groups.flatMap(g => g.cards).map(c => [c.id, !c.locked && (c.decided ?? c.verdict === "delete")]));
+  choices = new Map(model.groups.flatMap(g => g.cards).map(c => [c.id, savedChoice(c)]));
   // The app counts from 0, and 0 means never here.
   model.groups.flatMap(g => g.cards).forEach(c => { if (c.order !== undefined) c.order += 1; });
   latest = Math.max(0, ...model.groups.map(orderOf));
@@ -216,17 +245,18 @@ function draw() {
   const group = current();
   const items = marked();
   const reviewed = items.filter(c => c.decided !== undefined).length;
-  const deleting = model.groups.flatMap(g => g.cards).filter(c => c.decided === true).length;
-  $("title").textContent = document.title = `Review ${model.title}`;
+  document.title = `Review ${model.title}`;
+  $("title").textContent = group ? group.section : document.title;
+  $("about").textContent = group ? aboutGroup(group) : "";
   $("progress").max = items.length || 1;
   $("progress").value = reviewed;
   $("reviewed").textContent = `${reviewed.toLocaleString()} of ${items.length.toLocaleString()} reviewed`;
-  $("approve").textContent = deleting ? `Approve ${deleting.toLocaleString()} to delete` : "Approve";
-  $("approve").disabled = busy || deleting === 0;
-  $("section").textContent = group ? group.section : "";
-  $("count").textContent = `${group ? position + 1 : 0} of ${queue.length}`;
+  $("show").textContent = `${shownNow()} ▾`;
+  drawApprove();
   $("previous").disabled = $("next").disabled = queue.length < 2;
   $("undo").disabled = !lastAccepted();
+  $("accept").disabled = $("keepAll").disabled = $("deleteAll").disabled = !group;
+  drawAccept(group);
   if (!group) return drawEmpty();
   loadNames(group);
   prepareVideos(group);
@@ -235,8 +265,52 @@ function draw() {
   const next = groupOf(queue[position + 1]);
   if (next) {
     loadNames(next);
-    next.cards.forEach(card => { new Image().src = media("preview", card.id); });
+    next.cards.forEach(card => {
+      const image = new Image();
+      image.onload = () => shapes.set(card.id, [image.naturalWidth, image.naturalHeight]);
+      image.src = media("preview", card.id);
+    });
   }
+}
+
+/// With everything reviewed and nothing to delete there is still a way to finish.
+function drawApprove() {
+  const deleting = approvable().length;
+  const finished = isFinished();
+  $("approve").textContent = deleting ? `Approve ${deleting.toLocaleString()} to delete` : finished ? "Done" : "Approve";
+  $("approve").className = finished ? "primary" : "";
+  $("approve").disabled = busy || !(deleting || finished);
+}
+
+/// What the filters let through, in a few words.
+function shownNow() {
+  const chosen = id => $(id).value && $(id).selectedOptions[0].text;
+  return [chosen("filter"), chosen("album"), chosen("kind")].filter(Boolean).join(", ");
+}
+
+/// The button says what Enter will do.
+function drawAccept(group) {
+  const deleting = group?.cards.filter(card => choices.get(card.id)).length ?? 0;
+  const keeping = (group?.cards.length ?? 0) - deleting;
+  const sure = Boolean(group) && confirmingGroup === group.id;
+  const text = [keeping && `keep ${keeping}`, deleting && `delete ${deleting}`].filter(Boolean).join(", ");
+  const key = document.createElement("kbd");
+  key.textContent = "⏎";
+  $("accept").classList.toggle("sure", sure);
+  $("accept").replaceChildren(!group ? "Nothing to accept" : sure ? "Delete every shot?" : text[0].toUpperCase() + text.slice(1), ...(group ? [key] : []));
+}
+
+const dayOf = card => new Date(card.date).toDateString();
+const sameDay = group => group.cards.every(card => dayOf(card) === dayOf(group.cards[0]));
+const albumsOf = card => card.albums.join(", ");
+const sameAlbums = group => group.cards.every(card => albumsOf(card) === albumsOf(group.cards[0]));
+
+/// What the pictures of a group share: when they were taken, and their albums. In a longer view also its place there.
+function aboutGroup(group) {
+  const times = group.cards.map(card => new Date(card.date)).sort((a, b) => a - b);
+  const format = new Intl.DateTimeFormat([], sameDay(group) ? { dateStyle: "long", timeStyle: "short" } : { dateStyle: "long" });
+  const place = $("filter").value !== "open" && `${position + 1} of ${queue.length}`;
+  return [format.formatRange(times[0], times.at(-1)), sameAlbums(group) && albumsOf(group.cards[0]), place].filter(Boolean).join(", ");
 }
 
 const playText = card => prepared.has(card.id) ? `▶ Play ${Math.round(card.duration)} s` : "Loading the video…";
@@ -264,9 +338,11 @@ function drawEmpty() {
   const finished = $("filter").value === "open" && !$("album").value && !$("kind").value;
   const heading = document.createElement("h2");
   heading.textContent = finished ? "Everything is reviewed" : "Nothing to show here";
-  note.append(heading, finished
-    ? "Press Approve to save the list. Nothing is deleted until you press Delete in the app."
-    : "Choose something else under Album, Type or Show.");
+  note.append(heading, finished && !approvable().length
+    ? "You kept everything, so there is nothing to delete. Press Done to close this window."
+    : finished
+    ? "Press Approve to save the list. Nothing is deleted until you press Delete in the main window."
+    : "Choose something else in the menu at the top.");
   $("cards").style.gridTemplateColumns = "auto";
   $("cards").style.gridAutoRows = "auto";
   $("cards").replaceChildren(note);
@@ -278,40 +354,40 @@ function layout(count) {
   let best = { side: 0, columns: 1 };
   for (let columns = 1; columns <= count; columns++) {
     const rows = Math.ceil(count / columns);
-    const side = Math.floor(Math.min((area.width - 28) / columns, (area.height - 28) / rows - CAPTION) - 14);
+    const side = Math.floor(Math.min((area.width - GAP) / columns, (area.height - GAP) / rows - CAPTION) - GAP);
     if (side > best.side) best = { side, columns };
   }
   $("cards").style.gridTemplateColumns = `repeat(${best.columns}, ${best.side}px)`;
   $("cards").style.gridAutoRows = `${best.side + CAPTION}px`;
   $("cards").classList.toggle("small", best.side < 230);
+  side = best.side;
 }
 
-function drawCard(card, index) {
-  const deleting = choices.get(card.id);
-  const element = document.createElement("div");
-  element.className = ["card", deleting && "delete", card.verdict === "maybe" && "maybe", index === focus && "focus"]
-    .filter(Boolean).join(" ");
+const bin = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 11v6M14 11v6"/></svg>';
+
+/// Gives a picture its own shape within the room there is. The whole picture shows, because its edges matter.
+function fit(picture, card) {
+  const [width, height] = shapes.get(card.id) ?? [1, 1];
+  const scale = side / Math.max(width, height);
+  picture.style.width = `${Math.round(width * scale)}px`;
+  picture.style.height = `${Math.round(height * scale)}px`;
+}
+
+function drawPicture(card, index, deleting) {
+  const picture = document.createElement("div");
+  picture.className = "picture";
   const image = document.createElement("img");
+  image.onload = () => { shapes.set(card.id, [image.naturalWidth, image.naturalHeight]); fit(picture, card); };
   image.src = media("preview", card.id);
   image.alt = `Item ${card.id}`;
-  const tag = document.createElement("span");
-  tag.className = "tag";
-  tag.textContent = deleting ? "DELETE" : "KEEP";
-  const line = (className, ...content) => {
-    const element = document.createElement("div");
-    element.className = className;
-    element.append(...content);
-    return element;
-  };
-  const when = new Date(card.date).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
-  const why = [card.locked && "Favorite or edited", card.hidden ? "Private, not sent" : card.verdict === "maybe" && "Maybe", card.note].filter(Boolean).join(": ");
-  const where = [card.burst && `Burst of ${card.burst}`, when, card.albums.join(", ")].filter(Boolean).join(" · ");
-  const reason = document.createElement("span");
-  reason.className = "why";
-  reason.textContent = why && `${why} · `;
-  const about = line("about", nameOf(card, "name", "div"), line("hint", reason, where));
-  about.title = [why, where].filter(Boolean).join(" · ");
-  element.append(image, line("caption", tag, about));
+  picture.append(image);
+  fit(picture, card);
+  if (deleting) {
+    const badge = document.createElement("span");
+    badge.className = "badge";
+    badge.innerHTML = bin;
+    picture.append(badge);
+  }
   if (card.video) {
     const play = document.createElement("button");
     play.className = "play";
@@ -320,8 +396,38 @@ function drawCard(card, index) {
     // Playing must never switch the choice the way a click on the picture does.
     play.ondblclick = event => event.stopPropagation();
     play.onclick = event => { event.stopPropagation(); focus = index; draw(); zoom(card); };
-    element.append(play);
+    picture.append(play);
   }
+  return picture;
+}
+
+function drawCaption(card, deleting) {
+  const make = (tag, className, ...content) => {
+    const element = document.createElement(tag);
+    element.className = className;
+    element.append(...content);
+    return element;
+  };
+  const group = current();
+  const when = new Date(card.date).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+  const why = [card.locked && "Favorite or edited", card.hidden ? "Private, not sent" : card.verdict === "maybe" && "Maybe", card.note].filter(Boolean).join(": ");
+  // A reason to delete does not explain why the user keeps it.
+  const isOverruled = card.verdict === "delete" && !card.locked && !deleting;
+  const burst = card.burst && `Burst of ${card.burst}`;
+  const own = [burst, !sameDay(group) && when, !sameAlbums(group) && albumsOf(card)].filter(Boolean).join(", ");
+  const caption = make("div", "caption",
+    make("div", "", make("span", "choice", deleting ? "Delete" : "Keep"), make("span", "why", why && !isOverruled ? `, ${why}` : "")),
+    make("div", "hint", nameOf(card, ""), own && `, ${own}`));
+  caption.title = [why, burst, when, albumsOf(card)].filter(Boolean).join(", ");
+  return caption;
+}
+
+function drawCard(card, index) {
+  const deleting = choices.get(card.id);
+  const element = document.createElement("div");
+  element.className = ["card", deleting && "delete", card.verdict === "maybe" && "maybe", index === focus && "focus"]
+    .filter(Boolean).join(" ");
+  element.append(drawPicture(card, index, deleting), drawCaption(card, deleting));
   element.onclick = () => { focus = index; toggle(card); };
   element.ondblclick = () => zoom(card);
   return element;
@@ -329,6 +435,7 @@ function drawCard(card, index) {
 
 function toggle(card) {
   confirmingGroup = null;
+  drawAccept(current());
   if (card.locked) return say("Favorites and edited pictures always stay.");
   say("");
   choices.set(card.id, !choices.get(card.id));
@@ -361,6 +468,7 @@ async function accept() {
   const decisions = decisionsOf(group);
   if (decisions.some(d => d.withoutKeeper) && confirmingGroup !== group.id) {
     confirmingGroup = group.id;
+    drawAccept(group);
     return say("This deletes every shot of this moment. Press Enter again to confirm.");
   }
   await call("/api/decide", { period, decisions });
@@ -390,16 +498,19 @@ async function undo() {
 }
 
 async function approve() {
-  const cards = model.groups.flatMap(group => group.cards);
-  const changed = model.groups.find(g => g.cards.some(c => c.decided !== undefined && c.decided !== choices.get(c.id)));
+  const changed = unsavedGroup();
   if (changed) {
     $("album").value = $("kind").value = "";
     $("filter").value = "all";
     rebuild(changed.id);
     return say("This group has a change that is not saved. Press Enter to accept it, then approve again.");
   }
-  const answer = await call("/api/approve", { period, delete: cards.filter(c => c.decided === true).map(c => c.id) });
-  say(`Saved: ${answer.approved} items approved. Nothing is deleted yet. Press Delete in the app when you are ready.`);
+  const answer = await call("/api/approve", { period, delete: approvable().map(card => card.id) });
+  say(answer.approved
+    ? `Saved: ${answer.approved} items approved. Nothing is deleted yet. Press Delete in the main window when you are ready.`
+    : "Saved. There is nothing to delete.");
+  // The app then closes this page. With groups left to review it stays open.
+  if (isFinished()) window.webkit?.messageHandlers?.finished?.postMessage(null);
 }
 
 function move(step) {
@@ -466,15 +577,19 @@ async function guarded(action) {
   busy = true;
   try { await action(); } catch (error) { say(`Not saved: ${error.message}`); }
   busy = false;
-  $("approve").disabled = marked().length === 0 || !model.groups.some(g => g.cards.some(c => c.decided === true));
+  if (model) drawApprove();
 }
 
 function onKey(event) {
   if (event.metaKey || event.ctrlKey || event.altKey || event.target.tagName === "SELECT" || !model) return;
+  const isButton = Boolean(event.target.closest?.("button"));
+  if (isButton && ["Enter", " "].includes(event.key)) return;
+  // A menu is open: the keys must not change what is behind it.
+  if (document.querySelector(":popover-open") && event.key !== "Escape") return;
   const zoomed = $("zoom").classList.contains("open");
   const group = current();
   const keys = {
-    Escape: closeZoom,
+    Escape: () => { closeZoom(); document.querySelectorAll(":popover-open").forEach(open => open.hidePopover()); },
     z: () => zoomed ? closeZoom() : group && zoom(group.cards[focus]),
     u: () => guarded(undo),
     ArrowUp: () => move(-1),
@@ -502,12 +617,35 @@ function onKey(event) {
 }
 
 document.addEventListener("keydown", onKey);
+// A click beside an open menu only closes it, and must not switch the picture under it.
+let closesMenu = false;
+document.addEventListener("pointerdown", () => { closesMenu = Boolean(document.querySelector(":popover-open")); }, true);
+$("cards").addEventListener("click", event => { if (closesMenu) event.stopPropagation(); closesMenu = false; }, true);
 $("zoom").onclick = event => { if (event.target.tagName !== "VIDEO") closeZoom(); };
 $("approve").onclick = event => { event.target.blur(); guarded(approve); };
 $("previous").onclick = event => { event.target.blur(); if (!busy) move(-1); };
-$("undo").onclick = event => { event.target.blur(); guarded(undo); };
+$("accept").onclick = event => {
+  event.target.closest("button").blur();
+  // The second click of a double-click would accept the next group unseen.
+  if (event.detail < 2) guarded(accept);
+};
+$("keepAll").onclick = event => { event.target.closest("button").blur(); if (!busy) setAll(false); };
+$("deleteAll").onclick = event => { event.target.closest("button").blur(); if (!busy) setAll(true); };
+$("help").onclick = event => event.target.blur();
+$("show").onclick = event => event.target.blur();
+$("filters").onbeforetoggle = () => {
+  const button = $("show").getBoundingClientRect();
+  Object.assign($("filters").style, { top: `${button.bottom + 6}px`, right: `${innerWidth - button.right}px` });
+};
+$("undo").onclick = event => { event.target.closest("button").blur(); guarded(undo); };
 $("next").onclick = event => { event.target.blur(); if (!busy) move(1); };
-for (const id of ["album", "kind", "filter"]) $(id).onchange = event => { event.target.blur(); rebuild(); };
+for (const id of ["album", "kind", "filter"]) $(id).onchange = event => {
+  event.target.blur();
+  $("filters").hidePopover();
+  confirmingGroup = null;
+  say("");
+  rebuild();
+};
 addEventListener("resize", () => model && draw());
 load().catch(error => say(error.message));
 </script>

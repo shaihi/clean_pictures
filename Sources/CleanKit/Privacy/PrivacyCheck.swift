@@ -23,7 +23,7 @@ public enum PrivacyError: LocalizedError {
     case outdated, notLookedAt
     public var errorDescription: String? {
         switch self {
-        case .outdated: "This page no longer matches the saved choices. Reload it, check, and continue again."
+        case .outdated: "This page no longer matches the saved choices. Close this window, open it again from Clean Pictures, check, and send again."
         case .notLookedAt: "Clean Pictures has not looked for private photos here yet. Press Review hidden there: it does that first, and sends nothing before you continue on this page."
         }
     }

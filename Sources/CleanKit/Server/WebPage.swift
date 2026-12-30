@@ -1,6 +1,6 @@
 import Foundation
 
-/// The pages that open in the browser.
+/// The pages, which the app shows in windows of their own.
 public enum WebPage: String, Sendable, CaseIterable {
     case review, check
 

@@ -4,16 +4,31 @@ import SwiftUI
 struct CleanPicturesApp: App {
     @NSApplicationDelegateAdaptor private var closing: Closing
     @StateObject private var model = AppModel(project: .current())
+    @AppStorage(Terms.agreedKey) private var agreed = 0
 
     var body: some Scene {
         Window("Clean Pictures", id: "main") {
-            LibraryView(model: model).frame(minWidth: 800, minHeight: 440)
+            TermsGate { LibraryView(model: model) }.frame(minWidth: 800, minHeight: 440)
                 .onAppear { closing.model = model }
         }
         .defaultSize(width: 960, height: 700)
         // Opens at every start, also when it was closed during a filter and the app quit afterwards.
         .defaultLaunchBehavior(.presented)
         .restorationBehavior(.disabled)
+        // macOS adds Close (Command-W) to the File menu, but only when the app puts something in it.
+        .commands {
+            CommandGroup(after: .newItem) {
+                Button("Reload Library") { Task { await model.reloadLibrary() } }.keyboardShortcut("r")
+                    .disabled(agreed < Terms.version)
+            }
+            CommandGroup(replacing: .help) { TermsButton() }
+        }
+
+        Window("Terms of Use", id: TermsButton.window) { TermsText().frame(minWidth: 480, minHeight: 360) }
+            .defaultSize(width: 680, height: 640)
+            .defaultLaunchBehavior(.suppressed)
+            .restorationBehavior(.disabled)
+            .commandsRemoved()
     }
 }
 
@@ -50,6 +65,7 @@ enum Granularity: String, CaseIterable, Identifiable {
 struct LibraryView: View {
     @ObservedObject var model: AppModel
     @AppStorage("granularity") private var granularity = Granularity.years
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         VStack(spacing: 0) {
@@ -68,7 +84,6 @@ struct LibraryView: View {
             if let run = model.filterRun { FilterPanel(run: run, model: model) }
         }
         .background(Color(nsColor: .windowBackgroundColor))
-        .animation(.default, value: model.orderedYears.map(\.id))
         .toolbar {
             ToolbarItem(placement: .principal) {
                 Picker("Show", selection: $granularity) {
@@ -88,7 +103,10 @@ struct LibraryView: View {
         .sheet(isPresented: Binding { model.waitingForSignIn != nil } set: { if !$0 { model.cancelSignIn() } }) {
             SignInSheet(setup: model.setup, signIn: { Task { await model.signIn() } }, close: model.cancelSignIn)
         }
-        .onAppear { model.start() }
+        .onAppear {
+            model.showMainWindow = { openWindow(id: "main") }
+            model.start()
+        }
         .task { await model.setup.check() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await model.setup.check() }
@@ -100,17 +118,17 @@ struct LibraryView: View {
 
     @ViewBuilder private var content: some View {
         if !model.sections.isEmpty {
-            ScrollView {
+            ScrollViewReader { scroll in ScrollView {
                 LazyVStack(alignment: .leading, spacing: 10, pinnedViews: .sectionHeaders) {
                     LibrarySummary(sections: model.sections)
                     if granularity == .years {
-                        ForEach(model.orderedYears) { YearCard(status: $0.year, model: model) }
+                        YearsList(model: model, scroll: scroll)
                     } else {
                         ForEach(model.sections) { MonthsOfYear(section: $0, model: model) }
                     }
                 }
                 .padding(.horizontal, 20).padding(.vertical, 16)
-            }
+            } }
         } else if model.isLoading {
             ProgressView("Reading your library…").frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {

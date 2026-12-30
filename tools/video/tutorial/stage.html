@@ -25,8 +25,8 @@
            text-align: center; padding: 0 7.5px; right: 70px; box-shadow: 0 1px 1px rgba(0,0,0,.4); }
   .press.red { background: #ff453a; }
   .press.down { filter: brightness(.7); }
-  #browser iframe { position: absolute; left: 0; top: 38px; border: 0; transform-origin: 0 0; background: #131315; }
-  #browser { background: #131315; }
+  #pageWindow iframe { position: absolute; left: 0; top: 38px; border: 0; transform-origin: 0 0; background: #131315; }
+  #pageWindow { background: #131315; }
   #dialog { position: absolute; left: 330px; top: 220px; width: 300px; padding: 20px; border-radius: 16px; background: #3a3a3e; text-align: center; font-size: 13px;
             box-shadow: 0 20px 70px rgba(0,0,0,.8), 0 0 0 1px rgba(255,255,255,.16); }
   #dialog img { width: 52px; } #dialog b { display: block; margin: 8px 0 6px; } #dialog p { margin: 0 0 14px; color: #c9c9cf; font-size: 12px; }
@@ -48,8 +48,8 @@
     <div class="choice"><span class="on">Years</span><span>Months</span></div><span class="model">✦ Opus</span></div>
   <div id="shot"><img id="screen" alt=""><div class="press" id="button" hidden></div></div>
 </div>
-<div class="window" id="browser" hidden>
-  <div class="bar"><i style="left:14px;background:#ff5f57"></i><i style="left:34px;background:#febc2e"></i><i style="left:54px;background:#28c840"></i>In your browser</div>
+<div class="window" id="pageWindow" hidden>
+  <div class="bar"><i style="left:14px;background:#ff5f57"></i><i style="left:34px;background:#febc2e"></i><i style="left:54px;background:#28c840"></i><span id="pageTitle"></span></div>
   <iframe id="page"></iframe>
 </div>
 <div id="dialog" hidden><img src="/icon.png" alt=""><b>Allow “Clean Pictures” to delete 12 photos?</b><p>They will be deleted from iCloud Photos on all your devices.</p><span>Don’t Allow</span><span class="go" id="allow">Delete</span></div>

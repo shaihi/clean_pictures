@@ -92,11 +92,10 @@ struct NextStep: View {
         case .filter:
             Button(status.marked > 0 ? "Resume" : "Filter") { Task { await model.filter(status.period) } }
                 .buttonStyle(.borderedProminent).disabled(!model.canFilter)
-        case .review, .approve:
-            Button(status.stage == .review ? "Review \(status.leftToReview.formatted())" : "Approve \(status.chosen.formatted())") {
-                model.open(.review, status.period)
-            }
-            .buttonStyle(.borderedProminent)
+        case .review:
+            ReviewRing(status: status) { model.open(.review, status.period) }
+        case .approve:
+            Button("Approve \(status.chosen.formatted())") { model.open(.review, status.period) }.buttonStyle(.borderedProminent)
         case .delete:
             Button("Delete \(status.approved.formatted())", role: .destructive) { Task { await model.delete(status.period) } }
                 .buttonStyle(.borderedProminent).tint(.red).disabled(model.isBusy)
