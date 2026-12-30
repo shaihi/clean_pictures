@@ -19,8 +19,11 @@
   .choice span { padding: 2px 24px; border-radius: 5px; }
   .choice .on { background: #58585c; color: #fff; }
   .name { position: absolute; left: 84px; font-weight: 600; color: #dcdce0; }
-  .model { position: absolute; right: 42px; padding: 2px 8px; border-radius: 6px; box-shadow: 0 0 0 1px rgba(255,255,255,.1); }
-  .reload { position: absolute; right: 13px; width: 15px; }
+  .model { position: absolute; right: 68px; padding: 2px 8px; border-radius: 6px; box-shadow: 0 0 0 1px rgba(255,255,255,.1); }
+  .reload { position: absolute; right: 41px; width: 15px; }
+  .gear { position: absolute; right: 13px; width: 17px; }
+  #settings { left: 280px; top: 200px; width: 400px; height: auto; }
+  #settings img { display: block; width: 400px; }
   #shot { position: absolute; left: 0; top: 38px; width: 880px; height: 486px; background: #323232; }
   #shot img { width: 880px; display: block; }
   .press { position: absolute; transform: translateY(-50%); height: 21px; line-height: 21px; border-radius: 6px; background: #0a7aff; color: #fff; font-size: 12.4px;
@@ -52,12 +55,17 @@
 <div class="window" id="app">
   <div class="bar"><i style="left:14px;background:#ff5f57"></i><i style="left:34px;background:#febc2e"></i><i style="left:54px;background:#28c840"></i>
     <span class="name">Clean Pictures</span><div class="choice"><span class="on" id="years">Years</span><span id="months">Months</span></div><span class="model">✦ Opus ⌄</span>
-    <svg class="reload" viewBox="0 0 16 18" fill="none" stroke="#b9b9bf" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.7 8.2A6 6 0 1 1 8 4.5h2.4M8 1.6l2.7 2.9L8 7.3"/></svg></div>
+    <svg class="reload" viewBox="0 0 16 18" fill="none" stroke="#b9b9bf" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.7 8.2A6 6 0 1 1 8 4.5h2.4M8 1.6l2.7 2.9L8 7.3"/></svg>
+    <svg class="gear" id="gear" viewBox="0 0 20 20" fill="none" stroke="#b9b9bf"><circle cx="10" cy="10" r="6" stroke-width="1.6"/><circle cx="10" cy="10" r="2.3" stroke-width="1.5"/><circle cx="10" cy="10" r="7.9" stroke-width="2.4" stroke-dasharray="3.1 3.1"/></svg></div>
   <div id="shot"><img id="screen" alt=""><div class="press" id="button" hidden></div></div>
 </div>
 <div class="window" id="pageWindow" hidden>
   <div class="bar"><i style="left:14px;background:#ff5f57"></i><i style="left:34px;background:#febc2e"></i><i style="left:54px;background:#28c840"></i><span id="pageTitle"></span></div>
   <iframe id="page"></iframe>
+</div>
+<div class="window" id="settings" hidden>
+  <div class="bar"><i style="left:14px;background:#ff5f57"></i><i style="left:34px;background:#58585c"></i><i style="left:54px;background:#58585c"></i><span>Clean Pictures Settings</span></div>
+  <img src="/shots/settings.png" alt="">
 </div>
 <div id="dialog" hidden><img src="/icon.png" alt=""><b>Allow “Clean Pictures” to delete 12 photos?</b><p>They will be deleted from iCloud Photos on all your devices.</p><span>Don’t Allow</span><span class="go" id="allow">Delete</span></div>
 <div id="key" hidden></div>

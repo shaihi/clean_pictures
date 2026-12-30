@@ -4,10 +4,19 @@
 #
 #   tools/release.sh           publish
 #   tools/release.sh --check   only check that everything is ready
+#   --media-fine               with either: the README pictures and videos still match the app, although its windows changed after them
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 fail() { echo "Not released: $*" >&2; exit 1; }
+only_check=no media_fine=no
+for option in "$@"; do
+  case $option in
+    --check) only_check=yes ;;
+    --media-fine) media_fine=yes ;;
+    *) fail "unknown option $option" ;;
+  esac
+done
 step() { echo "== $*"; }
 
 # Waits for the run of a workflow that belongs to a commit or tag, and fails when the run fails.
@@ -31,6 +40,13 @@ step "Checking $version"
 grep -q "release-v$version-blue" README.md || fail "the badge in README.md has another version"
 grep -q "^## $version - " CHANGELOG.md || fail "CHANGELOG.md has no \"## $version - date\""
 ! grep -q '^## Unreleased' CHANGELOG.md || fail "CHANGELOG.md still has \"Unreleased\""
+if [ "$media_fine" = no ]; then
+  media=$(git log -1 --format=%H -- docs/tutorial.gif docs/promo.mp4 docs/years.png docs/months.png)
+  changed=$(git diff --name-only "$media" HEAD -- Sources/CleanPictures Sources/CleanKit/Web \
+    ':!Sources/CleanPictures/AppClient.swift' ':!Sources/CleanPictures/CommandLineTool.swift' ':!Sources/CleanPictures/main.swift')
+  [ -z "$changed" ] || fail "the windows changed after the pictures and videos in the README were made. Remake them with tools/video/make.sh, or add --media-fine if they still match. Changed:
+$changed"
+fi
 git fetch --quiet --tags origin
 head=$(git rev-parse HEAD)
 merged=no
@@ -39,7 +55,7 @@ if [ "$merged" = no ]; then
   [ -z "$(git tag --list "$tag")" ] || fail "$tag exists already; raise VERSION"
   git merge-base --is-ancestor origin/main HEAD || fail "main has newer commits; merge origin/main first"
 fi
-[ "${1:-}" != --check ] || { echo "Ready to release $version"; exit 0; }
+[ "$only_check" = no ] || { echo "Ready to release $version"; exit 0; }
 
 if [ "$merged" = no ]; then
   step "Pull request and tests"

@@ -35,6 +35,10 @@ function Bar() {
     <div style={{ height: 58, display: "flex", alignItems: "center", gap: 13, padding: "0 24px", background: "#2a2a2b", color: "#dcdce0", font: `700 28px ${FONT}` }}>
       {["#ff5f57", "#febc2e", "#28c840"].map((color) => <i key={color} style={{ width: 19, height: 19, borderRadius: "50%", background: color }} />)}
       <span style={{ marginLeft: 14 }}>Clean Pictures</span>
+      <svg style={{ marginLeft: "auto", width: 32 }} viewBox="0 0 20 20" fill="none" stroke="#b9b9bf">
+        <circle cx="10" cy="10" r="6" strokeWidth="1.6" /><circle cx="10" cy="10" r="2.3" strokeWidth="1.5" />
+        <circle cx="10" cy="10" r="7.9" strokeWidth="2.4" strokeDasharray="3.1 3.1" />
+      </svg>
     </div>
   );
 }
