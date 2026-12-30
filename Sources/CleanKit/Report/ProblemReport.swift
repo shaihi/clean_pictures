@@ -35,9 +35,10 @@ public struct ProblemReport: Sendable {
         return "Clean Pictures \(app?.description ?? "from source"), macOS \(system.majorVersion).\(system.minorVersion).\(system.patchVersion), \(mac)"
     }
 
+    /// The pattern starts only at the start of a word: otherwise a very long word takes many seconds.
     private static func cleaned(_ message: String, home: String) -> String {
         let text = message.replacingOccurrences(of: home, with: "~")
-            .replacingOccurrences(of: #"[\w.+-]+@[\w-]+(\.[\w-]+)+"#, with: "(email)", options: .regularExpression)
+            .replacingOccurrences(of: #"(?<![\w.+-])[\w.+-]++@[\w-]+(\.[\w-]+)+"#, with: "(email)", options: .regularExpression)
         return text.count > longest ? text.prefix(longest) + "…" : text
     }
 
