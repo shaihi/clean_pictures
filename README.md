@@ -2,7 +2,7 @@
 <h1 align="center">Clean Pictures</h1>
 <p align="center">Clean up Apple Photos one year or one month at a time. Claude, GPT or Gemini suggests what to delete, you decide, and nothing goes without your approval.</p>
 <p align="center">
-  <a href="https://github.com/shaihi/clean_pictures/releases/latest"><img src="https://img.shields.io/badge/release-v0.13.0-blue" alt="Latest release: 0.13.0"></a>
+  <a href="https://github.com/shaihi/clean_pictures/releases/latest"><img src="https://img.shields.io/badge/release-v1.0.0-blue" alt="Latest release: 1.0.0"></a>
   <a href="https://github.com/shaihi/clean_pictures/actions/workflows/ci.yml"><img src="https://github.com/shaihi/clean_pictures/actions/workflows/ci.yml/badge.svg" alt="Tests"></a>
   <img src="https://img.shields.io/badge/macOS-15%2B-blue" alt="macOS 15 or later">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license"></a>
@@ -33,7 +33,7 @@ You need macOS 15 or later and a plan with one of these. No API key.
 4. For GPT or Gemini, choose it at the top right.
 5. If the app asks, choose **Install** to add the company's own program (300 to 440 MB).
 
-After each update, macOS blocks the app and asks for Photos again.
+The app looks for a new version once a day. **Update and Restart** installs it, and macOS then asks for Photos again. You can turn the daily check off in the **Clean Pictures** menu.
 
 ## Use
 
@@ -81,13 +81,13 @@ Opus is the default: it is the fastest, and it leaves more doubtful photos for y
 - **They may train on it**, depending on your account settings. Check those first.
 - **Private photos are held back.** Your Mac looks for nudity and similar pictures, because a company can mistake a child in the bath for abuse and block your account. **It can miss one, so look through To send yourself.** It works best on macOS 27 with Apple Intelligence.
 - **The model cannot delete anything.** It only suggests.
-- **Nothing else leaves your Mac.** No other server, no tracking.
+- **Nothing else leaves your Mac.** No tracking. The app only asks GitHub whether there is a new version.
 
 [Privacy in detail](docs/privacy.md)
 
 ## Good to know
 
-- This is an early version. Start with one month, and check Recently Deleted afterwards.
+- Start with one month, and check Recently Deleted afterwards.
 - Deleting also removes the photos from every device that shares your iCloud Photos.
 - A year of 2,800 to 4,100 items took 19 minutes to 2 hours to scan, and up to 1 GB of disk.
 - For a burst, Photos shows one picture. What happens to the others when you delete it is not tested.

@@ -2,8 +2,10 @@
 
 Versions follow [semantic versioning](https://semver.org).
 
-## Unreleased
+## 1.0.0 - 2026-12-30
 
+- **Updates from inside the app.** Once a day it asks GitHub for a new version and offers **Update and Restart**. It checks that the download is the file that was released before it replaces anything. Look yourself with **Check for Updates** in the app menu, where you can also turn the daily check off. This version still has to be installed by hand; the next ones do not.
+- The version number is in the main window.
 - **Review hidden** and **Review** open in windows of the app instead of in your browser. They close by themselves when you press Send, or Approve with nothing left to review, and the main window comes back with the next step. Your photos no longer end up in the history or cache of your browser.
 - A calmer review. A photo to delete has a red halo and a small bin in its corner, a photo to decide about has an orange halo, and a photo to keep has none. The reason is below it. The main button says what Enter will do, such as "Keep 1, delete 2". Undo, Keep all and Delete all are buttons too, the other keys are under **?**, and one menu holds what to show, the album and the type.
 - **Terms of Use**: you use the app at your own risk. It asks you to agree once, before it opens your library. Read them again under **Help**.

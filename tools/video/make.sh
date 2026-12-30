@@ -1,5 +1,5 @@
 #!/bin/bash
-# Makes docs/tutorial.gif, docs/promo.mp4 and docs/promo.jpg. No photo library is read: the photos are CC0 and the app's answers are made up.
+# Makes docs/years.png, docs/months.png, docs/tutorial.gif, docs/promo.mp4 and docs/promo.jpg. No photo library is read: the photos are CC0 and the app's answers are made up.
 #   make.sh <chrome>          chrome: path of a Chrome or chrome-headless-shell program
 # Needs ffmpeg, Xcode, `npm install` in this folder, and Python with numpy, scipy, soundfile and pillow (set PYTHON to choose one).
 # Everything runs one step at a time and at background priority, so the Mac stays usable. Work files go to build/video; delete it afterwards.
@@ -11,6 +11,7 @@ mkdir -p "$public/ui" "$public/photos"
 
 [ -f "$work/photos/dog.jpg" ] || low "$python" "$here/fetch-photos.py" "$work/photos"
 low "$here/app-shots/build.sh" "$work/app" "$work/shots"
+cp "$work/shots/years.png" "$work/shots/months.png" "$project/docs/"
 low node "$here/tutorial/capture.mjs" "$work" "$chrome"
 low ffmpeg -v error -y -threads 2 -f concat -safe 0 -i "$work/tutorial/list.txt" -loop 0 -filter_complex \
   "fps=12.5,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle" "$project/docs/tutorial.gif"
