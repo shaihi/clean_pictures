@@ -94,24 +94,37 @@ let library: [YearSection] = {
     window.contentView = hosted(width: 960, height: 530)
     window.orderBack(nil)
 
-    func save(_ name: String) async throws {
-        try await Task.sleep(for: .milliseconds(250))
-        guard let view = window.contentView else { return }
+    func picture() -> NSBitmapImageRep? {
+        guard let view = window.contentView else { return nil }
         view.layoutSubtreeIfNeeded()
         let size = view.bounds.size
         guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width) * 2, pixelsHigh: Int(size.height) * 2,
                                             bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-                                            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return }
+                                            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return nil }
         bitmap.size = size
         view.cacheDisplay(in: view.bounds, to: bitmap)
-        try bitmap.representation(using: .png, properties: [:])?.write(to: folder.appendingPathComponent("\(name).png"))
+        return bitmap
     }
 
-    func shoot(_ name: String, job: Job? = nil, run: FilterRun? = nil, _ change: (inout PeriodStatus) -> Void) async throws {
+    func write(_ picture: NSBitmapImageRep?, _ name: String) throws {
+        guard let data = picture?.representation(using: .png, properties: [:]) else { throw CocoaError(.fileWriteUnknown) }
+        try data.write(to: folder.appendingPathComponent("\(name).png"))
+    }
+
+    func save(_ name: String) async throws {
+        try await Task.sleep(for: .milliseconds(250))
+        try write(picture(), name)
+    }
+
+    func set(job: Job? = nil, run: FilterRun? = nil, _ change: (inout PeriodStatus) -> Void) {
         model.job = job
         model.filterRun = run
         model.sections = [year(2026, items: total, change: change), done(2025, items: 1_331, deleted: 532),
                           done(2024, items: 935, deleted: 402), done(2023, items: 1_269, deleted: 516), done(2022, items: 804, deleted: 377)]
+    }
+
+    func shoot(_ name: String, job: Job? = nil, run: FilterRun? = nil, _ change: (inout PeriodStatus) -> Void) async throws {
+        set(job: job, run: run, change)
         try await save(name)
     }
 
@@ -151,9 +164,17 @@ let library: [YearSection] = {
     }
     try await shoot("approved", approvedState)
     try await shoot("deleting", job: Job(kind: .delete, period: period), approvedState)
-    try await shoot("deleted") {
-        filtered(&$0); $0.reviewed = suggested; $0.deleted = approved; $0.inLibrary = total - approved
+    // The year flies to the others, 30 pictures a second. Written afterwards, because that takes longer than a frame.
+    set { filtered(&$0); $0.reviewed = suggested; $0.deleted = approved; $0.inLibrary = total - approved }
+    let clock = ContinuousClock(), start = clock.now
+    var flight: [NSBitmapImageRep?] = []
+    for frame in 1...102 {
+        try await clock.sleep(until: start + .seconds(Double(frame) / 30))
+        flight.append(picture())
     }
+    print("Flight: \(flight.count) pictures in \(clock.now - start)")
+    for (frame, picture) in flight.enumerated() { try write(picture, String(format: "flight-%03d", frame)) }
+    try await save("deleted")
 
     // The pictures in the README.
     (model.job, model.filterRun, model.sections) = (nil, nil, library)

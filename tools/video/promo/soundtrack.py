@@ -282,13 +282,16 @@ def riffs():
     out += shifted(CHUG, 13) + shifted(CHUG_C, 14) + shifted(RIFF_B, 15)
     out += [(288 + s, 1, 0, True) for s in range(0, 16)]
     out += [(304, 4, 3, False), (308, 4, 5, False), (312, 4, 7, False), (316, 3, 10, False)]
-    out += [(320, 8, 8, False), (328, 8, 10, False), (336, 8, 3, False), (344, 6, 10, False), (T["lastChord"], 32, 0, False)]
+    for start in CHORUS:
+        out += [(start, 8, 8, False), (start + 8, 8, 10, False), (start + 16, 8, 3, False), (start + 24, 6, 10, False)]
+    out += [(T["lastChord"], 32, 0, False)]
     return out
 
 
+CHORUS = (T["scenes"]["board"], T["scenes"]["finale"])
+CHORUS_MELODY = [(0, 4, 12, 0), (4, 4, 15, 0), (8, 6, 17, -2), (14, 2, 19, 0), (16, 6, 22, -2), (22, 2, 19, 0), (24, 4, 17, 0), (28, 4, 22, -2)]
 MELODY = [(64, 6, 12, 0), (70, 2, 15, 0), (72, 4, 17, -2), (76, 4, 15, 0), (80, 8, 19, -2), (88, 4, 17, 0), (92, 4, 15, 0),
-          (320, 4, 12, 0), (324, 4, 15, 0), (328, 6, 17, -2), (334, 2, 19, 0), (336, 6, 22, -2), (342, 2, 19, 0),
-          (344, 4, 17, 0), (348, 4, 22, -2), (352, 20, 24, -2)]
+          *((start + step, *rest) for start in CHORUS for step, *rest in CHORUS_MELODY), (T["lastChord"], 20, 24, -2)]
 
 
 def drums():
@@ -300,7 +303,7 @@ def drums():
         "fast": ([0, 2, 6, 8, 10, 14], [4, 12], range(0, 16, 2)),
     }
     plan = {4: "rock", 5: "rock", **{b: "stamp" for b in range(6, 11)}, 11: "half", 12: "half",
-            13: "rock", 14: "fast", 15: "fast", 20: "fast", 21: "fast"}
+            13: "rock", 14: "fast", 15: "fast", **{b: "fast" for b in range(20, 24)}}
     for bar, name in plan.items():
         kicks, snares, hats = beats[name]
         for s in kicks:
@@ -317,7 +320,7 @@ def drums():
     dry.add(T["enough"], kick(), 1)
     dry.add(T["enough"], snare(), 0.8)
     # Fills into the next part.
-    for bar in (5, 10, 15):
+    for bar in (5, 10, 15, 21):
         for i, pitch in enumerate((210, 170, 130, 95)):
             dry.add(bar * BAR + 12 + i, tom(pitch), 0.6, 0.5 - i * 0.33)
     # Private part: heartbeat. Figures: a roll up to the last chorus.
@@ -333,7 +336,7 @@ def drums():
     for s in (T["lastChord"],):
         dry.add(s, kick(), 1)
         dry.add(s, snare(), 0.8)
-    for s in (64, 96, 176, 192, 208, 304, 320, 336, T["lastChord"]):
+    for s in (64, 96, 176, 192, 208, 304, *CHORUS, *(s + 16 for s in CHORUS), T["lastChord"]):
         dry.add(s, crash(), 0.34)
     return dry
 
@@ -366,7 +369,11 @@ def effects():
         fx.add(s, key(), 0.35, 0.5 * (-1) ** s)
     fx.add(T["total"], impact(), 0.8)
     fx.add(304, riser(15), 0.35)
-    fx.add(320, impact(1.6), 0.8)
+    for start in CHORUS:
+        fx.add(start, impact(1.6), 0.8)
+    # The year lands on the others.
+    for i, semitones in enumerate((24, 28, 31, 36)):
+        fx.add(T["scenes"]["board"] + 11 + i * 0.5, bell(note(semitones)), 0.3, i * 0.3 - 0.45)
     fx.add(T["lastChord"], impact(2), 0.8)
     return fx
 

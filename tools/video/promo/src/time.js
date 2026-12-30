@@ -16,13 +16,13 @@ export const decay = (since, length) => (since < 0 ? 0 : Math.exp((-3 * since) /
 /** 1 on every beat, while the band plays. */
 export function beat(frame) {
   const step = frame / STEP;
-  const playing = (step >= scenes.logo && step < scenes.private) || step >= scenes.finale;
+  const playing = (step >= scenes.logo && step < scenes.private) || step >= scenes.board;
   return playing && step < timeline.lastChord ? decay(frame % (STEP * 4), 9) : 0;
 }
 
 const HITS = [
   [timeline.enough, 14], [scenes.logo, 34], [scenes.best, 8], [timeline.keep, 16], [scenes.decide, 10],
-  [timeline.lock, 7], [timeline.total, 22], [scenes.finale, 26], [timeline.lastChord, 22],
+  [timeline.lock, 7], [timeline.total, 22], [scenes.board, 18], [scenes.finale, 26], [timeline.lastChord, 22],
   ...timeline.stamps.map((step) => [step, 22]), ...timeline.shatters.map((step) => [step, 12]),
 ];
 

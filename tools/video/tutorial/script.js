@@ -14,11 +14,11 @@ async function ready(root = document) {
   await wait(30);
 }
 
-async function screen(name, button, { row = true, red = false } = {}) {
+async function screen(name, button, { row = true, red = false, ring = false, plain = false } = {}) {
   $("screen").src = `/shots/${name}.png`;
-  $("button").hidden = !button;
+  $("button").hidden = !button && !ring;
   $("button").textContent = button ?? "";
-  $("button").className = red ? "press red" : "press";
+  $("button").className = ring ? "review" : red ? "press red" : plain ? "press plain" : "press";
   $("button").style.top = `${(row ? shotSize.row : shotSize.button) * scale}px`;
   await ready();
 }
@@ -89,7 +89,7 @@ async function* press(key, label, frames = 3) {
 }
 
 async function* tutorial() {
-  await screen("start", "Scan", { row: false });
+  await screen("start", "Scan", { row: false, plain: true });
   place();
   yield 22;
   $("title").hidden = true;
@@ -127,7 +127,7 @@ async function* tutorial() {
   for (let count = 0; count < 12; count += 1) { await screen(`filter-${String(count).padStart(2, "0")}`); yield count ? 4 : 8; }
 
   step(4, "Now you decide");
-  await screen("filtered", "Review 13");
+  await screen("filtered", null, { ring: true });
   yield 6;
   yield* click($("button"), () => {});
   await open("/review?period=2026&t=demo", 1000, "Review 2026");
@@ -159,11 +159,13 @@ async function* tutorial() {
   yield 12;
   yield* click($("allow"), () => {});
   $("dialog").hidden = true;
-  await screen("deleted");
   step(6, "Done. They stay in Recently Deleted for about 30 days.");
   pointer = { x: 560, y: 470 };
   place();
-  yield 38;
+  // The app-shots are 30 a second, these pictures 12.5.
+  for (let frame = 0; frame < 42; frame += 1) { await screen(`flight-${String(Math.round(frame * 2.4)).padStart(3, "0")}`); yield 1; }
+  await screen("deleted");
+  yield 25;
 }
 
 const run = tutorial();
