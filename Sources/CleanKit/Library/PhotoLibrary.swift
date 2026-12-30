@@ -60,6 +60,8 @@ public protocol PhotoLibrary: Sendable {
     func exportVideo(_ localId: String, to destination: URL) async throws
     /// The names the files had when they were imported, for the items still in the library.
     func filenames(_ localIds: [String]) async throws -> [String: String]
+    /// How many bytes the originals take, also those that are only in iCloud. Items without a known size are left out.
+    func sizes(_ localIds: [String]) async throws -> [String: Int64]
     func liveState(_ localIds: [String]) async throws -> [String: LiveState]
     /// Moves items to Recently Deleted. macOS asks the user to confirm.
     func delete(_ localIds: [String]) async throws

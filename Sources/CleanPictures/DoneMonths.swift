@@ -4,22 +4,38 @@ import SwiftUI
 /// The months of one year that are done, each a slim strip in its own color.
 struct DoneMonths: View {
     let months: [PeriodStatus]
+    /// The one that just got done.
+    var celebrated: Period?
+    let places: Namespace.ID
     @ObservedObject var model: AppModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 196), spacing: 10)], spacing: 5) {
-            ForEach(months) { DoneMonth(status: $0, model: model) }
+            ForEach(months) { month in
+                let isNew = month.id == celebrated && !reduceMotion
+                DoneMonth(status: month, isNew: isNew, model: model)
+                    .scaleEffect(isNew ? 1.08 : 1)
+                    .overlay { if isNew { Confetti(count: 45, power: 0.55).frame(width: 500, height: 420).allowsHitTesting(false) } }
+                    .animation(.spring(duration: 0.6, bounce: 0.5), value: isNew)
+                    .matchedGeometryEffect(id: month.id, in: places, properties: .position)
+                    // Solid during the whole flight.
+                    .transition(.identity)
+                    .zIndex(isNew ? 1 : 0)
+            }
         }
     }
 }
 
 private struct DoneMonth: View {
     let status: PeriodStatus
+    let isNew: Bool
     @ObservedObject var model: AppModel
 
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: "checkmark.seal.fill").font(.caption)
+                .symbolEffect(.bounce, options: .repeat(2), value: isNew)
             Text(status.period.monthName ?? "").fontWeight(.semibold)
             Spacer(minLength: 4)
             Text(status.doneText).font(.caption).monospacedDigit()

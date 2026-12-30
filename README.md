@@ -2,7 +2,7 @@
 <h1 align="center">Clean Pictures</h1>
 <p align="center">Clean up Apple Photos one year or one month at a time. Claude, GPT or Gemini suggests what to delete, you decide, and nothing goes without your approval.</p>
 <p align="center">
-  <a href="https://github.com/shaihi/clean_pictures/releases/latest"><img src="https://img.shields.io/badge/release-v1.1.0-blue" alt="Latest release: 1.1.0"></a>
+  <a href="https://github.com/shaihi/clean_pictures/releases/latest"><img src="https://img.shields.io/badge/release-v1.2.0-blue" alt="Latest release: 1.2.0"></a>
   <a href="https://github.com/shaihi/clean_pictures/actions/workflows/ci.yml"><img src="https://github.com/shaihi/clean_pictures/actions/workflows/ci.yml/badge.svg" alt="Tests"></a>
   <img src="https://img.shields.io/badge/macOS-15%2B-blue" alt="macOS 15 or later">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license"></a>

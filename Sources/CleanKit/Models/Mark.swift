@@ -66,4 +66,16 @@ public struct DeletionRecord: Codable, Sendable, Equatable {
     public let date: Date
     public let deletedAt: Date
     public let reason: Reason?
+    /// Missing in records of version 1.1.0 and earlier.
+    public let kind: ItemKind?
+    /// What the original took in the library. Nil when Photos did not say.
+    public let bytes: Int64?
+    /// True when `bytes` was worked out afterwards from similar items.
+    public let isEstimate: Bool?
+
+    public init(id: Int, localId: String, date: Date, deletedAt: Date, reason: Reason?,
+                kind: ItemKind? = nil, bytes: Int64? = nil, isEstimate: Bool? = nil) {
+        self.id = id; self.localId = localId; self.date = date; self.deletedAt = deletedAt
+        self.reason = reason; self.kind = kind; self.bytes = bytes; self.isEstimate = isEstimate
+    }
 }

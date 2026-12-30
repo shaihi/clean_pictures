@@ -33,6 +33,9 @@ struct YearCard: View {
 struct MonthsOfYear: View {
     let section: YearSection
     @ObservedObject var model: AppModel
+    @State private var celebrated: Period?
+    @Namespace private var places
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let open = section.months.filter { !model.isDone($0) }, done = section.months.filter(model.isDone)
@@ -40,12 +43,27 @@ struct MonthsOfYear: View {
             VStack(spacing: 10) {
                 if !open.isEmpty {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 196), spacing: 10, alignment: .top)], spacing: 10) {
-                        ForEach(open) { MonthTile(status: $0, model: model) }
+                        ForEach(open) { month in
+                            MonthTile(status: month, model: model)
+                                .matchedGeometryEffect(id: month.id, in: places, properties: .position)
+                        }
                     }
                 }
-                if !done.isEmpty { DoneMonths(months: done, model: model) }
+                if !done.isEmpty {
+                    DoneMonths(months: done, celebrated: celebrated, places: places, model: model)
+                        .transition(.identity).zIndex(1)
+                }
             }
             .padding(.bottom, 12)
+            // A month that gets done flies to the strips.
+            .animation(reduceMotion ? nil : .spring(duration: 0.9, bounce: 0.25), value: open.map(\.id))
+            .onChange(of: done.map(\.id)) { before, now in
+                if let new = now.first(where: { !before.contains($0) }) { celebrated = new }
+            }
+            .task(id: celebrated) {
+                guard celebrated != nil, (try? await Task.sleep(for: .seconds(Confetti.duration))) != nil else { return }
+                celebrated = nil
+            }
         } header: {
             Text(String(section.year.period.year)).font(.system(size: 20, weight: .bold, design: .rounded))
                 .frame(maxWidth: .infinity, alignment: .leading)

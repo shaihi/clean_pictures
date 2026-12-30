@@ -54,12 +54,14 @@ struct WellDone: View {
 
     var body: some View {
         let deleted = years.map(\.year.deleted).reduce(0, +)
+        let saved = years.map(\.year.saved).reduce(SavedSpace(), +).text
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 Image(systemName: "trophy.fill").foregroundStyle(.yellow.gradient)
                     .symbolEffect(.bounce, options: .repeat(2), value: celebrated)
                 Text("Well done!").fontWeight(.bold)
-                Text("\(years.count.formatted()) \(years.count == 1 ? "year" : "years") finished" + (deleted > 0 ? ", \(deleted.formatted()) deleted" : ""))
+                Text("\(years.count.formatted()) \(years.count == 1 ? "year" : "years") finished" + (deleted > 0 ? ", \(deleted.formatted()) deleted" : "")
+                     + (saved.map { ", \($0)" } ?? ""))
                     .font(.callout).foregroundStyle(.secondary)
             }
             .font(.system(size: 18, design: .rounded))
@@ -88,6 +90,7 @@ private struct DoneYear: View {
     let showsMonths: Bool
     @ObservedObject var model: AppModel
     @State private var isExpanded = false
+    @Namespace private var places
 
     var body: some View {
         let status = section.year
@@ -96,6 +99,7 @@ private struct DoneYear: View {
                 Image(systemName: "checkmark.seal.fill").font(.system(size: 18))
                 Text(String(status.period.year)).font(.system(size: 20, weight: .bold, design: .rounded)).monospacedDigit()
                 Text(status.doneText).font(.callout.weight(.medium))
+                if let saved = status.saved.text { Text(saved).font(.callout).opacity(0.85).lineLimit(1) }
                 Spacer()
                 if showsMonths { monthsButton }
                 StepMenu(status: status, model: model)
@@ -103,7 +107,7 @@ private struct DoneYear: View {
             .padding(.horizontal, 16).padding(.vertical, 7)
             .doneStyle(hue: hue, cornerRadius: 12)
             .help(status.detail)
-            if showsMonths, isExpanded { DoneMonths(months: section.months, model: model).padding(.bottom, 6) }
+            if showsMonths, isExpanded { DoneMonths(months: section.months, places: places, model: model).padding(.bottom, 6) }
         }
     }
 
@@ -122,16 +126,20 @@ private struct DoneYear: View {
 }
 
 /// One burst from the middle that falls down and fades.
-private struct Confetti: View {
+struct Confetti: View {
     static let duration = 3.0
     private static let delay = 0.7
     @State private var start = Date.now
+    @State private var pieces: [Piece]
+
+    /// `power` is how far they fly, from 0 to 1.
+    init(count: Int = 110, power: Double = 1) { _pieces = State(initialValue: (0..<count).map { _ in Piece(power: power) }) }
 
     private struct Piece {
-        let angle = Double.random(in: -.pi * 0.95 ... -.pi * 0.05), speed = Double.random(in: 180...620)
+        let angle = Double.random(in: -.pi * 0.95 ... -.pi * 0.05), speed: Double
         let hue = Double.random(in: 0...1), size = Double.random(in: 5...10), spin = Double.random(in: -9...9)
+        init(power: Double) { speed = Double.random(in: 180...620) * power }
     }
-    @State private var pieces = (0..<110).map { _ in Piece() }
 
     var body: some View {
         TimelineView(.animation) { timeline in

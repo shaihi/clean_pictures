@@ -54,12 +54,14 @@ public struct Deleter: Sendable {
             for skip in plan.skipped { skipped[skip.id] = skip.why }
             let batch = Array(plan.delete.prefix(Self.batchSize))
             if batch.isEmpty { break }
+            // Photos no longer tells once they are deleted. Not knowing a size is no reason to stop.
+            let sizes = (try? await library.sizes(batch.map(\.localId))) ?? [:]
             do {
                 try await library.delete(batch.map(\.localId))
                 // Recorded after every batch, so a later run never repeats finished work.
                 try store.append(deletions: batch.map {
                     DeletionRecord(id: $0.id, localId: $0.localId, date: $0.date, deletedAt: Date(),
-                                   reason: reasons[$0.id] ?? nil)
+                                   reason: reasons[$0.id] ?? nil, kind: $0.kind, bytes: sizes[$0.localId])
                 })
                 deleted += batch.count
                 plan = try await self.plan()

@@ -31,6 +31,7 @@ public struct PeriodStatus: Codable, Sendable, Identifiable, Equatable {
     /// Approved and not deleted yet.
     public var approved = 0
     public var deleted = 0
+    public var saved = SavedSpace()
     /// The review page needs the previews, which are removed when a period is done.
     public var hasPreviews = false
 
@@ -85,6 +86,7 @@ private struct Records {
     let decisions: [Int: Bool]
     let approved: Set<Int>
     let gone: Set<Int>
+    let deletions: [DeletionRecord]
     let previews: Set<Int>
     let hidden: Set<Int>
     let privacy: PrivacyRecord
@@ -94,6 +96,7 @@ private struct Records {
 
     init(_ store: YearStore) throws {
         let deletions = try store.deletions()
+        self.deletions = deletions
         let items = try store.scan()?.items ?? []
         self.items = items
         marks = try store.marks()
@@ -140,6 +143,7 @@ private struct Records {
         status.approved = waiting.intersection(approved).count
         status.chosen = chosen.subtracting(approved).count
         status.deleted = gone.intersection(members).count
+        status.saved = SavedSpace(deletions.filter { members.contains($0.id) })
         status.hasPreviews = !previews.isDisjoint(with: waiting)
         return status
     }

@@ -1,0 +1,75 @@
+#!/bin/bash
+# Publishes the version in VERSION from the current branch: pull request, tests, merge, tag, release, check of the download.
+# Can be run again after a failure; it continues where it stopped. Before it, see "Release" in CONTRIBUTING.md.
+#
+#   tools/release.sh           publish
+#   tools/release.sh --check   only check that everything is ready
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+fail() { echo "Not released: $*" >&2; exit 1; }
+step() { echo "== $*"; }
+
+# Waits for the run of a workflow that belongs to a commit or tag, and fails when the run fails.
+wait_for_run() { # workflow, then the filter for gh run list
+  local workflow=$1 run="" attempt; shift
+  for attempt in $(seq 30); do
+    run=$(gh run list --workflow "$workflow" "$@" --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+    [ -n "$run" ] && break
+    sleep 4
+  done
+  [ -n "$run" ] || fail "GitHub started no run of $workflow"
+  gh run watch "$run" --exit-status --interval 10 >/dev/null || fail "$workflow failed: gh run view $run --log-failed"
+}
+
+version=$(cat VERSION) tag="v$(cat VERSION)" branch=$(git branch --show-current)
+
+step "Checking $version"
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "VERSION is not like 1.2.3"
+[ -n "$branch" ] && [ "$branch" != main ] || fail "start from a branch, not main"
+[ -z "$(git status --porcelain)" ] || fail "commit your changes first"
+grep -q "release-v$version-blue" README.md || fail "the badge in README.md has another version"
+grep -q "^## $version - " CHANGELOG.md || fail "CHANGELOG.md has no \"## $version - date\""
+! grep -q '^## Unreleased' CHANGELOG.md || fail "CHANGELOG.md still has \"Unreleased\""
+git fetch --quiet --tags origin
+head=$(git rev-parse HEAD)
+merged=no
+[ "$(gh pr list --head "$branch" --state merged --json headRefOid --jq "any(.[]; .headRefOid == \"$head\")")" = true ] && merged=yes
+if [ "$merged" = no ]; then
+  [ -z "$(git tag --list "$tag")" ] || fail "$tag exists already; raise VERSION"
+  git merge-base --is-ancestor origin/main HEAD || fail "main has newer commits; merge origin/main first"
+fi
+[ "${1:-}" != --check ] || { echo "Ready to release $version"; exit 0; }
+
+if [ "$merged" = no ]; then
+  step "Pull request and tests"
+  git push --quiet -u origin "$branch"
+  [ -n "$(gh pr list --head "$branch" --state open --json number --jq '.[].number')" ] || gh pr create --base main --fill
+  wait_for_run ci.yml --commit "$head" --event pull_request
+  step "Merging"
+  gh pr merge "$branch" --merge --match-head-commit "$head"
+  git fetch --quiet origin
+fi
+
+if [ -z "$(git ls-remote --tags origin "refs/tags/$tag")" ]; then
+  step "Tagging $tag"
+  [ "$(git show origin/main:VERSION)" = "$version" ] || fail "main has another VERSION"
+  [ -n "$(git tag --list "$tag")" ] || git tag "$tag" origin/main
+  git push --quiet origin "$tag"
+fi
+step "Building and publishing on GitHub"
+wait_for_run release.yml --branch "$tag"
+
+step "Checking the download"
+files=$(mktemp -d)
+trap 'rm -rf "$files"' EXIT
+gh release download "$tag" --dir "$files"
+(cd "$files" && shasum -a 256 -c ./*.sha256)
+ditto -x -k "$files/Clean-Pictures-$version.zip" "$files/app"
+app="$files/app/Clean Pictures.app"
+codesign --verify --strict "$app"
+[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = "$version" ] || fail "the published app has another version"
+[ "$(gh release view --json tagName --jq .tagName)" = "$tag" ] || fail "$tag is not the latest release"
+
+git switch --quiet main && git merge --quiet --ff-only origin/main
+echo "Released: $(gh release view "$tag" --json url --jq .url)"

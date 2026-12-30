@@ -2,6 +2,12 @@
 
 Versions follow [semantic versioning](https://semver.org).
 
+## 1.2.0 - 2026-12-30
+
+- **Well done!** shows how much space you saved, for photos and videos apart, in total and for every year. Point at a finished month to see it there. The movie of a Live Photo counts as a part of the photo. Sizes are read when you delete, so items deleted with an earlier version are not counted, and the total then says "at least". macOS frees the space when the items leave Recently Deleted, after about 30 days.
+- In **Months**, a month that gets done flies to the finished months, with a little confetti. A year that gets done there is celebrated too. With Reduce Motion on in macOS, nothing flies.
+- **About Clean Pictures** says who developed the app and links to its code.
+
 ## 1.1.0 - 2026-12-30
 
 - **Report a Problem** in the main window and the Help menu opens the form on GitHub with your versions and model filled in. **Report** on the orange error bar adds the message and the step. No photos or descriptions of them are filled in, and nothing is posted until you send it.

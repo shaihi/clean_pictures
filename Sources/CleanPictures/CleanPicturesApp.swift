@@ -21,6 +21,7 @@ struct CleanPicturesApp: App {
                 Button("Reload Library") { Task { await model.reloadLibrary() } }.keyboardShortcut("r")
                     .disabled(agreed < Terms.version)
             }
+            CommandGroup(replacing: .appInfo) { AboutButton() }
             CommandGroup(after: .appInfo) { UpdateCommands(updates: model.updates, isReady: agreed >= Terms.version) }
             CommandGroup(replacing: .help) {
                 ReportLink(model: model)
@@ -71,6 +72,8 @@ struct LibraryView: View {
     @AppStorage("granularity") private var granularity = Granularity.years
     @Environment(\.openWindow) private var openWindow
     @Namespace private var places
+    /// A year that got done while its months were shown.
+    @State private var celebrated: Period?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -124,6 +127,8 @@ struct LibraryView: View {
         }
     }
 
+    private static let wellDone = "well-done"
+
     @ViewBuilder private var content: some View {
         if !model.sections.isEmpty {
             ScrollViewReader { scroll in ScrollView {
@@ -134,11 +139,21 @@ struct LibraryView: View {
                     } else {
                         ForEach(model.openYears) { MonthsOfYear(section: $0, model: model) }
                         if !model.doneYears.isEmpty {
-                            WellDone(years: model.doneYears, celebrated: nil, places: places, showsMonths: true, model: model)
+                            WellDone(years: model.doneYears, celebrated: celebrated, places: places, showsMonths: true, model: model)
+                                .id(Self.wellDone)
                         }
                     }
                 }
                 .padding(.horizontal, 20).padding(.vertical, 16)
+            }
+            .onChange(of: model.doneYears.map(\.id)) { before, now in
+                guard granularity == .months, let new = now.first(where: { !before.contains($0) }) else { return }
+                celebrated = new
+                Task { withAnimation { scroll.scrollTo(Self.wellDone, anchor: .top) } }
+            }
+            .task(id: celebrated) {
+                guard celebrated != nil, (try? await Task.sleep(for: .seconds(Confetti.duration))) != nil else { return }
+                celebrated = nil
             } }
         } else if model.isLoading {
             ProgressView("Reading your library…").frame(maxWidth: .infinity, maxHeight: .infinity)

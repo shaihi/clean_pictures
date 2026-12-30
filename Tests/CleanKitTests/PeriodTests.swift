@@ -150,6 +150,8 @@ final class MonthTests: XCTestCase {
         let deleted = await library.deleted
         XCTAssertEqual(Set(deleted), ["L2", "L4"])
         XCTAssertEqual(try status(march).stage, .done)
+        XCTAssertEqual(try status(march).saved, SavedSpace(photos: 2_000_000), "the size is read before the photo is gone")
+        XCTAssertEqual(try status(april).saved, SavedSpace())
         XCTAssertEqual(try status(april).stage, .review)
         XCTAssertEqual(try existing(1...6), [5, 6], "only the previews of the finished month go")
         do {
@@ -334,6 +336,7 @@ private actor FixedLibrary: PhotoLibrary {
     func videoFrames(_ localId: String, count: Int, maxPixels: Int) -> [CGImage] { [] }
     func exportVideo(_ localId: String, to destination: URL) {}
     func filenames(_ ids: [String]) -> [String: String] { [:] }
+    func sizes(_ ids: [String]) -> [String: Int64] { [:] }
     func liveState(_ ids: [String]) -> [String: LiveState] { [:] }
     func delete(_ ids: [String]) {}
 }

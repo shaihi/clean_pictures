@@ -1,7 +1,8 @@
 .build/
 build/
 dist/
-data/
+/data
+/benchmark/
 .DS_Store
 .claude/
 # Screenshots of the review page show private photos.

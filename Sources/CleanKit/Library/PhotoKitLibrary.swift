@@ -98,6 +98,16 @@ public final class PhotoKitLibrary: PhotoLibrary {
         return names
     }
 
+    public func sizes(_ localIds: [String]) async throws -> [String: Int64] {
+        try await authorize()
+        var sizes: [String: Int64] = [:]
+        PHAsset.fetchAssets(withLocalIdentifiers: localIds, options: nil).enumerateObjects { asset, _, _ in
+            let known = PHAssetResource.assetResources(for: asset).compactMap(Self.size)
+            if !known.isEmpty { sizes[asset.localIdentifier] = known.reduce(0, +) }
+        }
+        return sizes
+    }
+
     public func liveState(_ localIds: [String]) async throws -> [String: LiveState] {
         try await authorize()
         var states: [String: LiveState] = [:]
@@ -119,6 +129,12 @@ public final class PhotoKitLibrary: PhotoLibrary {
     }
 
     // MARK: - Private
+
+    /// PhotoKit has the size but no public property for it, so it may be gone in a later macOS.
+    private static func size(of resource: PHAssetResource) -> Int64? {
+        guard resource.responds(to: NSSelectorFromString("fileSize")) else { return nil }
+        return (resource.value(forKey: "fileSize") as? NSNumber)?.int64Value
+    }
 
     private static func isReviewable(_ asset: PHAsset) -> Bool {
         !asset.isHidden && (asset.mediaType == .image || asset.mediaType == .video)
