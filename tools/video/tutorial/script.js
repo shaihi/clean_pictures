@@ -165,7 +165,16 @@ async function* tutorial() {
   // The app-shots are 30 a second, these pictures 12.5.
   for (let frame = 0; frame < 42; frame += 1) { await screen(`flight-${String(Math.round(frame * 2.4)).padStart(3, "0")}`); yield 1; }
   await screen("deleted");
-  yield 25;
+  yield 14;
+  step(6, "Rather a bit at a time? Go month by month.");
+  yield 6;
+  yield* click($("months"), async () => {
+    $("years").className = ""; $("months").className = "on";
+    await screen("by-month");
+  });
+  yield 14;
+  step(6, "Finished months shrink to a strip, finished years to a row");
+  yield 34;
 }
 
 const run = tutorial();

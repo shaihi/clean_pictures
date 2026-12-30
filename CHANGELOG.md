@@ -2,9 +2,11 @@
 
 Versions follow [semantic versioning](https://semver.org).
 
-## Unreleased
+## 1.1.0 - 2026-12-30
 
 - **Report a Problem** in the main window and the Help menu opens the form on GitHub with your versions and model filled in. **Report** on the orange error bar adds the message and the step. No photos or descriptions of them are filled in, and nothing is posted until you send it.
+- **Months** has the **Well done!** stack too: finished years are at the bottom, one row each, and open into their months. In the other years, finished months shrink to slim colored strips below the months that still need you.
+- A scan no longer hangs on Macs with few processor cores.
 
 ## 1.0.0 - 2026-12-30
 

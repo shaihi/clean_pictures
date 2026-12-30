@@ -2,13 +2,13 @@
 <h1 align="center">Clean Pictures</h1>
 <p align="center">Clean up Apple Photos one year or one month at a time. Claude, GPT or Gemini suggests what to delete, you decide, and nothing goes without your approval.</p>
 <p align="center">
-  <a href="https://github.com/shaihi/clean_pictures/releases/latest"><img src="https://img.shields.io/badge/release-v1.0.0-blue" alt="Latest release: 1.0.0"></a>
+  <a href="https://github.com/shaihi/clean_pictures/releases/latest"><img src="https://img.shields.io/badge/release-v1.1.0-blue" alt="Latest release: 1.1.0"></a>
   <a href="https://github.com/shaihi/clean_pictures/actions/workflows/ci.yml"><img src="https://github.com/shaihi/clean_pictures/actions/workflows/ci.yml/badge.svg" alt="Tests"></a>
   <img src="https://img.shields.io/badge/macOS-15%2B-blue" alt="macOS 15 or later">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT license"></a>
 </p>
 
-https://github.com/user-attachments/assets/70c99690-1a83-4887-9d8d-ba151b511fef
+https://github.com/user-attachments/assets/9abd6177-630c-4e43-8b7a-f93e1cdff176
 
 ![The review window: three similar photos of a dog, one to keep and two to delete, with a red halo and a reason](docs/review.jpg)
 
@@ -59,7 +59,7 @@ Pick a year or a month. A button shows the next step.
 
 | By year | By month |
 |---|---|
-| ![The app window listing years, each with its progress and next step](docs/years.png) | ![The app window with a tile for every month of a year](docs/months.png) |
+| ![The app window listing years, each with its progress and next step](docs/years.png) | ![The app window by month: tiles for the months that need something, slim colored strips for the finished ones, and the finished years below](docs/months.png) |
 
 ## Which model?
 

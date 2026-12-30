@@ -29,15 +29,21 @@ struct YearCard: View {
     }
 }
 
-/// A year heading with a tile for each of its months.
+/// A year heading with a tile for each month that needs something, and slim strips for those that are done.
 struct MonthsOfYear: View {
     let section: YearSection
     @ObservedObject var model: AppModel
 
     var body: some View {
+        let open = section.months.filter { !model.isDone($0) }, done = section.months.filter(model.isDone)
         Section {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 196), spacing: 10, alignment: .top)], spacing: 10) {
-                ForEach(section.months) { MonthTile(status: $0, model: model) }
+            VStack(spacing: 10) {
+                if !open.isEmpty {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 196), spacing: 10, alignment: .top)], spacing: 10) {
+                        ForEach(open) { MonthTile(status: $0, model: model) }
+                    }
+                }
+                if !done.isEmpty { DoneMonths(months: done, model: model) }
             }
             .padding(.bottom, 12)
         } header: {

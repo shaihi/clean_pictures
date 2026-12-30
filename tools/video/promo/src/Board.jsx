@@ -5,9 +5,10 @@ import { FPS } from "./time.js";
 
 const START = 10; // the window is in place
 const LANDED = START + 0.75 * FPS;
+const MONTHS = 62; // the frame where the window changes to months
 const LAST = 101; // of the pictures that app-shots takes of the flight, 30 a second
 
-/** The app's real window: the finished year flies to the colorful stack, with confetti. */
+/** The app's real window: the finished year flies to the colorful stack, with confetti. Then the same window by month. */
 export function Board() {
   const frame = useCurrentFrame();
   const picture = Math.min(LAST, Math.max(0, frame - START));
@@ -19,11 +20,12 @@ export function Board() {
       }}>
         <Bar />
         <Img src={staticFile(`ui/flight-${String(picture).padStart(3, "0")}.png`)} style={{ width: "100%", display: "block" }} />
+        <Img src={staticFile("ui/by-month.png")} style={{ position: "absolute", left: 0, bottom: 0, width: "100%", opacity: interpolate(frame, [MONTHS - 3, MONTHS + 2], [0, 1], clamp) }} />
       </div>
       <AbsoluteFill style={{ background: "linear-gradient(transparent 62%, #000d 88%)" }} />
       <Burst at={LANDED} color={COLOR.green} count={36} reach={1100} />
-      <Slam at={LANDED} until={62} size={250} y={340} tilt={-3} color={COLOR.yellow}>Year done!</Slam>
-      <Slam at={62} size={200} y={350} tilt={2}>On to the next</Slam>
+      <Slam at={LANDED} until={MONTHS} size={250} y={340} tilt={-3} color={COLOR.yellow}>Year done!</Slam>
+      <Slam at={MONTHS} size={148} y={405} tilt={-2}>Or month by month</Slam>
     </AbsoluteFill>
   );
 }

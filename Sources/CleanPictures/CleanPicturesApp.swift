@@ -70,6 +70,7 @@ struct LibraryView: View {
     @ObservedObject var model: AppModel
     @AppStorage("granularity") private var granularity = Granularity.years
     @Environment(\.openWindow) private var openWindow
+    @Namespace private var places
 
     var body: some View {
         VStack(spacing: 0) {
@@ -131,7 +132,10 @@ struct LibraryView: View {
                     if granularity == .years {
                         YearsList(model: model, scroll: scroll)
                     } else {
-                        ForEach(model.sections) { MonthsOfYear(section: $0, model: model) }
+                        ForEach(model.openYears) { MonthsOfYear(section: $0, model: model) }
+                        if !model.doneYears.isEmpty {
+                            WellDone(years: model.doneYears, celebrated: nil, places: places, showsMonths: true, model: model)
+                        }
                     }
                 }
                 .padding(.horizontal, 20).padding(.vertical, 16)

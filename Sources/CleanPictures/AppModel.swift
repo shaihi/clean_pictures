@@ -141,7 +141,7 @@ final class AppModel: ObservableObject {
     }
 
     /// Nothing is left to do, and nothing runs.
-    private func isDone(_ year: PeriodStatus) -> Bool { year.stage == .done && activity(of: year) == nil }
+    func isDone(_ status: PeriodStatus) -> Bool { status.stage == .done && activity(of: status) == nil }
 
     /// The years that wait for the user first, then those not started.
     var openYears: [YearSection] {
