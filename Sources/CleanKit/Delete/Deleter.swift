@@ -41,7 +41,12 @@ public struct Deleter: Sendable {
         let involved = Set(pending.decisions.map(\.id)).union(marks.compactMap(\.keeper))
             .union(pending.decisions.compactMap(\.keeper))
         let live = try await library.liveState(involved.compactMap { byId[$0]?.localId })
-        return DeletionPlanner.plan(approval: pending, items: scan.items, marks: marks, live: live)
+        let inAlbum = try Candidates.saved(in: store.root.deletingLastPathComponent()).albums ? []
+            : try await library.inAlbums(pending.decisions.compactMap { byId[$0.id]?.localId })
+        let seen = Dictionary(uniqueKeysWithValues: Set(pending.decisions.map(\.id)).compactMap { id in
+            store.previewDate(id).map { (id, $0) }
+        })
+        return DeletionPlanner.plan(approval: pending, items: scan.items, marks: marks, live: live, inAlbum: inAlbum, seen: seen)
     }
 
     /// Plans again before every batch, because the user may change things while macOS waits for an answer.
@@ -78,9 +83,10 @@ public struct Deleter: Sendable {
                        stopped: stopped)
     }
 
-    /// Previews go once everything is marked and reviewed, and no choice is still waiting for approval.
+    /// Previews go once everything is marked and reviewed, and no choice still waits for approval or deletion.
+    /// An approved item that was skipped needs its preview to be reviewed again.
     private func removeImagesIfFinished() throws {
         guard let status = try PeriodStatus.all(store).first(where: { $0.period == store.period }) else { return }
-        if status.isFiltered && status.leftToReview == 0 && status.chosen == 0 { try store.removeImages() }
+        if status.isFiltered && status.leftToReview == 0 && status.chosen == 0 && status.approved == 0 { try store.removeImages() }
     }
 }

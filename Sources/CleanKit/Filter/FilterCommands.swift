@@ -46,6 +46,7 @@ struct Batch: Sendable {
         [
             progress,
             FilterCommands.rules,
+            items.contains { !$0.isLocked && $0.distinction != nil } ? FilterCommands.distinctionRule : "",
             lessons,
             "SHEET (read this image): \(sheet)",
             "LARGER VIEW of one photo: \(largerViews)",
@@ -172,7 +173,7 @@ public struct FilterCommands: Sendable {
             item.kind == .video ? String(format: "video %.0fs", item.duration) : nil,
             item.group.map { "group \($0)" },
             item.isSharpestOfGroup ? "technically best of group" : nil,
-            item.isLocked ? "LOCKED (favorite or edited, stays)" : nil,
+            item.isLocked ? "LOCKED (\(item.distinction.map { "\($0), " } ?? "")stays)" : item.distinction,
             item.isScreenshot ? "screenshot" : nil,
             item.burstCount.map { "burst of \($0)" },
             item.isUtility == true ? "utility image" : nil,
@@ -182,6 +183,12 @@ public struct FilterCommands: Sendable {
         ]
         return "\(item.id): " + facts.compactMap { $0 }.joined(separator: " | ")
     }
+
+    /// Only for a batch that has one, because the user must allow it first.
+    static let distinctionRule = """
+    FAVORITE OR EDITED: the user once singled out the items described so. Mark one "delete" only when it is clearly \
+    useless or an equal or better similar shot stays. Among similar shots, prefer it as the keeper. In doubt: keep.
+    """
 
     /// Repeated with every batch so the rules survive context compaction.
     static let rules = """

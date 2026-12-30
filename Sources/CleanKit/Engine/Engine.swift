@@ -37,6 +37,14 @@ public actor Engine {
     }
     public nonisolated var lessons: LessonStore { LessonStore(dataDirectory: dataDirectory) }
 
+    public func candidates() throws -> Candidates { try Candidates.saved(in: dataDirectory) }
+
+    public func allow(_ candidates: Candidates) throws {
+        if let job, job.running { throw EngineError.busy(job) }
+        try candidates.save(in: dataDirectory)
+        cache = [:]
+    }
+
     // MARK: - Status
 
     public func refreshCounts() async throws {

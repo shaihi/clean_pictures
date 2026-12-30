@@ -29,6 +29,8 @@ struct CleanPicturesApp: App {
             }
         }
 
+        Settings { CandidateSettings(model: model) }
+
         Window("Terms of Use", id: TermsButton.window) { TermsText().frame(minWidth: 480, minHeight: 360) }
             .defaultSize(width: 680, height: 640)
             .defaultLaunchBehavior(.suppressed)
@@ -109,6 +111,10 @@ struct LibraryView: View {
                     Label("Reload", systemImage: "arrow.clockwise")
                 }
                 .help("Count the items in Photos again")
+            }
+            ToolbarItem(placement: .primaryAction) {
+                SettingsLink { Label("Settings", systemImage: "gearshape") }
+                    .help("Choose whether favorites, edited items and albums may be suggested for deletion")
             }
         }
         .sheet(isPresented: Binding { model.waitingForSignIn != nil } set: { if !$0 { model.cancelSignIn() } }) {

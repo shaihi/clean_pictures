@@ -219,6 +219,7 @@ actor FakeLibrary: PhotoLibrary {
     func sizes(_ ids: [String]) -> [String: Int64] {
         Dictionary(uniqueKeysWithValues: ids.filter { !deleted.contains($0) }.map { ($0, 1_000_000) })
     }
+    func inAlbums(_ ids: [String]) -> Set<String> { Set(ids).intersection(["L2"]) }
     func liveState(_ ids: [String]) -> [String: LiveState] {
         Dictionary(uniqueKeysWithValues: ids.filter { !deleted.contains($0) }.map {
             ($0, LiveState(isFavorite: $0 == laterFavorite && !deleted.isEmpty))

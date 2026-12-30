@@ -154,7 +154,7 @@ let busy = false;
 const media = (kind, id) => `/${kind}?period=${period}&id=${id}&t=${token}`;
 const groupOf = id => model.groups.find(group => group.id === id);
 const current = () => groupOf(queue[position]);
-/// Waits for the user. Favorites and edited pictures always stay, so there is nothing to decide about them.
+/// Waits for the user. Locked pictures always stay, so there is nothing to decide about them.
 const isMarked = card => card.verdict !== "keep" && !card.locked;
 const isDone = group => group.cards.filter(isMarked).every(c => c.decided !== undefined);
 /// When the group was last decided: a higher number is later, and 0 is never.
@@ -410,7 +410,7 @@ function drawCaption(card, deleting) {
   };
   const group = current();
   const when = new Date(card.date).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
-  const why = [card.locked && "Favorite or edited", card.hidden ? "Private, not sent" : card.verdict === "maybe" && "Maybe", card.note].filter(Boolean).join(": ");
+  const why = [card.distinction && card.distinction[0].toUpperCase() + card.distinction.slice(1), card.hidden ? "Private, not sent" : card.verdict === "maybe" && "Maybe", card.note].filter(Boolean).join(": ");
   // A reason to delete does not explain why the user keeps it.
   const isOverruled = card.verdict === "delete" && !card.locked && !deleting;
   const burst = card.burst && `Burst of ${card.burst}`;
@@ -436,7 +436,7 @@ function drawCard(card, index) {
 function toggle(card) {
   confirmingGroup = null;
   drawAccept(current());
-  if (card.locked) return say("Favorites and edited pictures always stay.");
+  if (card.locked) return say(`This one always stays${card.distinction ? ` (${card.distinction})` : ""}. You can change that in the Settings of Clean Pictures.`);
   say("");
   choices.set(card.id, !choices.get(card.id));
   draw();

@@ -337,6 +337,7 @@ private actor FixedLibrary: PhotoLibrary {
     func exportVideo(_ localId: String, to destination: URL) {}
     func filenames(_ ids: [String]) -> [String: String] { [:] }
     func sizes(_ ids: [String]) -> [String: Int64] { [:] }
+    func inAlbums(_ ids: [String]) -> Set<String> { [] }
     func liveState(_ ids: [String]) -> [String: LiveState] { [:] }
     func delete(_ ids: [String]) {}
 }

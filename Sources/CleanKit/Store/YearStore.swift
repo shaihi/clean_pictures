@@ -48,13 +48,67 @@ public struct YearStore: Sendable {
     public func preview(_ id: Int) -> URL { previews.appendingPathComponent("\(id).jpg") }
     public func framesSheet(_ id: Int) -> URL { frames.appendingPathComponent("\(id).jpg") }
 
+    /// When the preview was made, which is the state of the item that the user and the assistant see.
+    func previewDate(_ id: Int) -> Date? {
+        (try? FileManager.default.attributesOfItem(atPath: preview(id).path))?[.modificationDate] as? Date
+    }
+
     public func prepare() throws {
         for directory in [previews, frames, sheets, media] {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         }
     }
 
-    public func scan() throws -> YearScan? { try load("scan.json") }
+    /// The items know what the user allows to be suggested for deletion.
+    public func scan() throws -> YearScan? {
+        guard let scan: YearScan = try load("scan.json") else { return nil }
+        let candidates = try Candidates.saved(in: root.deletingLastPathComponent())
+        let items = scan.items.map { item in
+            var item = item
+            item.candidates = candidates
+            return item
+        }
+        // Without its preview nobody can judge or review an item that was locked when its period was finished, so it
+        // stays locked until it is scanned again. Otherwise a change in Settings would open every finished year.
+        let unseen = items.filter {
+            ($0.isFavorite || $0.isEdited || !$0.albums.isEmpty) && !$0.isLocked && $0.hasPreview
+                && !FileManager.default.fileExists(atPath: preview($0.id).path)
+        }
+        let closed = unseen.isEmpty ? [] : Set(unseen.map(\.id)).subtracting(try settled())
+        return YearScan(year: scan.year, scannedAt: scan.scannedAt, items: items.map { item in
+            guard closed.contains(item.id) else { return item }
+            var item = item
+            item.candidates = .none
+            return item
+        })
+    }
+
+    /// Items with an outcome: gone, or staying.
+    private func settled() throws -> Set<Int> {
+        Set(try deletions().map(\.id)).union(try marks().filter { $0.verdict == .keep }.map(\.id))
+            .union(try decisions().filter { !$0.delete }.map(\.id))
+    }
+
+    /// For items whose picture was changed: whatever was made of the old one, or decided about it.
+    /// What the user hid stays hidden.
+    func forget(pictures ids: Set<Int>) throws {
+        guard !ids.isEmpty else { return }
+        // Dropping a choice cancels the approval, so only when there is one.
+        let chosen = ids.intersection(try decisions().map(\.id))
+        if !chosen.isEmpty { try undecide(chosen) }
+        try updateMarks { $0.filter { !ids.contains($0.id) } }
+        try updatePrivacy { record in
+            for id in ids where !record.hidden.contains(id) && record.choices[id] != true {
+                record.found[id] = nil
+                record.choices[id] = nil
+                record.basic.remove(id)
+                record.passed.remove(id)
+            }
+        }
+        let files = ids.flatMap { [preview($0), framesSheet($0), media.appendingPathComponent("\($0).jpg"), media.appendingPathComponent("\($0).mp4")] }
+        for file in files where FileManager.default.fileExists(atPath: file.path) { try FileManager.default.removeItem(at: file) }
+    }
+
     public func save(scan: YearScan) throws { try write(scan, "scan.json") }
 
     /// The number of every item ever seen, by Photos identifier. Numbers are never reused, so a

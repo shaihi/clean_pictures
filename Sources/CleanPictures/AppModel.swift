@@ -63,6 +63,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var filterRun: FilterRun?
     /// Who suggests what to delete.
     @Published private(set) var assistant: Assistant
+    /// Which special items may be suggested for deletion.
+    @Published private(set) var candidates = Candidates.standard
     let setup: AssistantSetup
     let updates: Updates
     /// Opens the main window again when it was closed. Only a view can do that.
@@ -164,7 +166,16 @@ final class AppModel: ObservableObject {
         Task { await follow() }
     }
 
+    func allow(_ candidates: Candidates) async {
+        guard work == nil else { return }
+        await attempt {
+            try await self.engine.allow(candidates)
+            self.candidates = candidates
+        }
+    }
+
     private func follow() async {
+        await attempt { self.candidates = try await self.engine.candidates() }
         await attempt { self.address = try await LocalServer(engine: self.engine, pages: self.project.pages()).start() }
         await reloadLibrary()
         isLoading = false

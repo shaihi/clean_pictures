@@ -17,6 +17,8 @@ public struct SourceAsset: Sendable {
     /// Frames in the burst this item stands for, counting those Photos hides.
     public var burstCount: Int? = nil
     public let albums: [String]
+    /// When anything about it last changed, if the library tells.
+    public var modified: Date? = nil
 }
 
 /// How many photos and videos there are, the way Photos counts them.
@@ -62,6 +64,8 @@ public protocol PhotoLibrary: Sendable {
     func filenames(_ localIds: [String]) async throws -> [String: String]
     /// How many bytes the originals take, also those that are only in iCloud. Items without a known size are left out.
     func sizes(_ localIds: [String]) async throws -> [String: Int64]
+    /// Which of these are in an album of the user.
+    func inAlbums(_ localIds: [String]) async throws -> Set<String>
     func liveState(_ localIds: [String]) async throws -> [String: LiveState]
     /// Moves items to Recently Deleted. macOS asks the user to confirm.
     func delete(_ localIds: [String]) async throws

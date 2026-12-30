@@ -120,12 +120,12 @@ private struct Records {
         let members = index.ids(in: period.month)
         let own = items.filter { members.contains($0.id) }
         let judgable = Set(own.filter(BatchPlanner.needsJudging).map(\.id)).subtracting(hidden)
-        // A picture made a favorite after it was marked always stays, so there is nothing to review.
+        // A picture that got locked after it was marked always stays, so there is nothing to review or delete.
         let locked = Set(own.filter(\.isLocked).map(\.id)).subtracting(gone)
         let ownMarks = marks.filter { members.contains($0.id) && !locked.contains($0.id) }
         let ownHidden = hidden.intersection(members).subtracting(locked)
         let waiting = Set(own.map(\.id)).subtracting(gone)
-        let chosen = waiting.filter { decisions[$0] == true }
+        let chosen = waiting.subtracting(locked).filter { decisions[$0] == true }
         var status = PeriodStatus(period: period)
         status.scanned = own.count
         status.unfinished = unfinished.values.filter { period.month == nil || $0 == period.month }.count
@@ -140,7 +140,7 @@ private struct Records {
         status.hidden = ownHidden.count
         status.reviewed = (ownMarks.filter { $0.verdict != .keep }.map(\.id) + ownHidden)
             .filter { decisions[$0] != nil || gone.contains($0) }.count
-        status.approved = waiting.intersection(approved).count
+        status.approved = waiting.subtracting(locked).intersection(approved).count
         status.chosen = chosen.subtracting(approved).count
         status.deleted = gone.intersection(members).count
         status.saved = SavedSpace(deletions.filter { members.contains($0.id) })

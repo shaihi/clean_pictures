@@ -8,6 +8,8 @@ public struct ReviewModel: Encodable, Sendable {
         public let video: Bool
         public let duration: Double
         public let locked: Bool
+        /// Why it is locked, or what sets it apart, such as "favorite".
+        public let distinction: String?
         public let burst: Int?
         public let albums: [String]
         public let verdict: Verdict
@@ -15,7 +17,7 @@ public struct ReviewModel: Encodable, Sendable {
         public let confidence: Double?
         /// Private, so no assistant has seen it.
         public let hidden: Bool
-        /// The user's saved choice, or nil when not reviewed yet.
+        /// The user's saved choice, or nil when not reviewed yet or when it can no longer be deleted.
         public let decided: Bool?
         /// Grows with every choice, so the page can show the latest first and undo it.
         public let order: Int?
@@ -52,9 +54,11 @@ public struct ReviewModel: Encodable, Sendable {
         func card(_ id: Int) -> Card? {
             guard let item = items[id], !deleted.contains(id) else { return nil }
             let mark = marksById[id]
+            // Locked since the user chose to delete it. It stays, and an approval leaves it out.
+            let choice = item.isLocked && decided[id] == true ? nil : decided[id]
             return Card(id: id, date: item.date, video: item.kind == .video, duration: item.duration,
-                        locked: item.isLocked, burst: item.burstCount, albums: item.albums, verdict: mark?.verdict ?? (hidden.contains(id) ? .maybe : .keep),
-                        note: mark?.note, confidence: mark?.confidence, hidden: mark == nil && hidden.contains(id), decided: decided[id], order: order[id])
+                        locked: item.isLocked, distinction: item.distinction, burst: item.burstCount, albums: item.albums, verdict: mark?.verdict ?? (hidden.contains(id) ? .maybe : .keep),
+                        note: mark?.note, confidence: mark?.confidence, hidden: mark == nil && hidden.contains(id), decided: choice, order: order[id])
         }
 
         let marked = marks.filter { $0.verdict != .keep && !deleted.contains($0.id) }
@@ -137,7 +141,9 @@ public struct ReviewCommands: Sendable {
     public func approve(seen: Set<Int>, now: Date = Date()) throws -> Approval {
         let members = try store.members()
         let all = try store.decisions()
-        let decisions = all.filter { members.contains($0.id) }
+        // Locked since it was chosen, so the page shows that it stays.
+        let locked = Set(try store.scan()?.items.filter(\.isLocked).map(\.id) ?? [])
+        let decisions = all.filter { members.contains($0.id) && !($0.delete && locked.contains($0.id)) }
         let gone = Set(try store.deletions().map(\.id))
         guard Set(decisions.filter(\.delete).map(\.id)).subtracting(gone) == seen else { throw ReviewError.outdated }
         let approval = Approval(approvedAt: now, decisions: decisions)

@@ -12,8 +12,8 @@ public struct Item: Codable, Sendable, Identifiable, Equatable {
     public let width: Int
     public let height: Int
     public let duration: Double
-    public let isFavorite: Bool
-    public let isEdited: Bool
+    public internal(set) var isFavorite: Bool
+    public internal(set) var isEdited: Bool
     public let isScreenshot: Bool
     public let isLive: Bool
     public let burstId: String?
@@ -27,8 +27,25 @@ public struct Item: Codable, Sendable, Identifiable, Equatable {
     public var aesthetic: Double?
     public var isUtility: Bool?
 
-    /// Favorites and edited items are never marked or deleted.
-    public var isLocked: Bool { isFavorite || isEdited }
+    /// What the user allows. Not saved with the item: the store fills it in.
+    var candidates = Candidates.standard
+
+    /// Never marked or deleted.
+    public var isLocked: Bool {
+        isFavorite && !candidates.favorites || isEdited && !candidates.edited || !albums.isEmpty && !candidates.albums
+    }
+
+    /// What sets the item apart, in words. An album counts only when it keeps the item.
+    var distinction: String? {
+        let words = [isFavorite ? "favorite" : nil, isEdited ? "edited" : nil,
+                     !albums.isEmpty && !candidates.albums ? "in an album" : nil].compactMap { $0 }
+        return words.isEmpty ? nil : words.joined(separator: ", ")
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, localId, date, kind, width, height, duration, isFavorite, isEdited, isScreenshot, isLive, burstId, burstCount
+        case albums, hasPreview, group, isSharpestOfGroup, sharpness, aesthetic, isUtility
+    }
 
     public init(
         id: Int, localId: String, date: Date, kind: ItemKind = .photo,
