@@ -139,7 +139,7 @@ final class AssistantProgramTests: XCTestCase {
         task.cancel()
         do { try await task.value; XCTFail("not cancelled") } catch { XCTAssert(error is CancellationError, "\(error)") }
         try await Task.sleep(for: .milliseconds(200))
-        XCTAssertEqual(kill(try XCTUnwrap(child), 0), -1)
+        XCTAssertTrue(hasEnded(try XCTUnwrap(child)))
     }
 
     private func assertThrows(_ expected: AssistantError, _ work: () async throws -> Void) async {
