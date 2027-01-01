@@ -88,7 +88,7 @@ extension Assistant {
     func answer(in result: Subprocess.Result) -> Result<String, NoAnswer> {
         let (text, problem) = self == .codex ? Self.codexAnswer(result.output) : Self.geminiAnswer(result.output)
         if let text, !text.isEmpty, problem == nil, result.status == 0, !result.timedOut { return .success(text) }
-        return .failure(NoAnswer(text: result.timedOut ? "It took too long." : problem ?? AssistantProgram.reason(result)))
+        return .failure(NoAnswer(text: result.timedOut ? "It took too long." : problem?.oneLine(upTo: 300) ?? AssistantProgram.reason(result)))
     }
 
     private struct CodexEvent: Decodable {

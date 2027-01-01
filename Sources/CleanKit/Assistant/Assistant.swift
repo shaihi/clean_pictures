@@ -105,13 +105,15 @@ public enum Assistant: String, CaseIterable, Identifiable, Sendable {
 
     var statusArguments: [String] {
         switch self {
-        case .claude: ["auth", "status"]
+        case .claude: ["--settings", Self.claudeSettings, "auth", "status"]
         case .codex: ["login", "status"]
         case .gemini: ["login", "--status"]
         }
     }
 
-    var signInArguments: [String] { self == .claude ? ["auth", "login", "--claudeai"] : ["login"] }
+    var signInArguments: [String] {
+        self == .claude ? ["--settings", Self.claudeSettings, "auth", "login", "--claudeai"] : ["login"]
+    }
 
     /// Settings that would send the bill, or the photos, somewhere other than the user's plan.
     public var billingVariables: [String] {
@@ -119,11 +121,25 @@ public enum Assistant: String, CaseIterable, Identifiable, Sendable {
         case .claude: ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN",
                        "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY",
                        "CLAUDE_CODE_USE_ANTHROPIC_AWS", "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD",
-                       "CLAUDE_CODE_USE_MANTLE", "CLAUDE_CODE_USE_GATEWAY"]
-        case .codex: ["OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN", "OPENAI_BASE_URL"]
+                       "CLAUDE_CODE_USE_MANTLE", "CLAUDE_CODE_USE_GATEWAY",
+                       // The base URLs of Bedrock, Vertex and Foundry only count with the switches above.
+                       "ANTHROPIC_BASE_URL", "ANTHROPIC_UNIX_SOCKET", "CLAUDE_CODE_API_BASE_URL", "CLAUDE_CODE_CUSTOM_OAUTH_URL"]
+        case .codex: ["OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN", "OPENAI_BASE_URL",
+                      "CODEX_REFRESH_TOKEN_URL_OVERRIDE", "CODEX_REVOKE_TOKEN_URL_OVERRIDE", "CODEX_AUTHAPI_BASE_URL",
+                      "CODEX_AGENT_IDENTITY_AUTHAPI_BASE_URL", "CODEX_APP_SERVER_CHATGPT_BASE_URL", "CODEX_APP_SERVER_LOGIN_ISSUER"]
         case .gemini: ["GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_GEMINI_BASE_URL", "AGY_ADC_AUTH",
-                       "GOOGLE_CLOUD_PROJECT", "GOOGLE_CLOUD_QUOTA_PROJECT"]
+                       "GOOGLE_CLOUD_PROJECT", "GOOGLE_CLOUD_QUOTA_PROJECT",
+                       "CLOUD_CODE_URL", "AGY_LLM_GATEWAY_URL", "AGY_LLM_GATEWAY_PROXY_URL", "JETSKI_SERVICE_ENDPOINT_URL",
+                       "USER_INFO_OVERRIDE_URL", "ANTIGRAVITY_LS_ADDR"]
         }
+    }
+
+    /// For every run of Claude. The `env` of `~/.claude.json` applies whatever `--setting-sources` says, and only
+    /// settings given on the command line override it.
+    public static var claudeSettings: String {
+        let env = Assistant.claude.billingVariables
+            .map { "\"\($0)\":\"\($0 == "ANTHROPIC_BASE_URL" ? "https://api.anthropic.com" : "")\"" }
+        return "{\"env\":{\(env.joined(separator: ","))}}"
     }
 
     private struct ClaudeAccount: Decodable {

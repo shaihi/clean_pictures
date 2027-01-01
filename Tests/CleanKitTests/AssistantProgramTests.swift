@@ -82,7 +82,7 @@ final class AssistantProgramTests: XCTestCase {
     /// The real program is not certain to end by itself after the browser has finished.
     func testSignInEndsWhenTheAccountIsReady() async throws {
         try write("""
-        if [ "$2" = login ]; then sleep 0.3; touch "$HOME/in"; exec sleep 60; fi
+        if [ "$4" = login ]; then sleep 0.3; touch "$HOME/in"; exec sleep 60; fi
         [ -e "$HOME/in" ] && echo '{"loggedIn": true, "subscriptionType": "pro"}' || echo '{"loggedIn": false}'
         """, to: place)
         let start = Date()
@@ -92,7 +92,7 @@ final class AssistantProgramTests: XCTestCase {
 
     func testSignInGoesOnWhenOneAnswerIsUnclear() async throws {
         try write("""
-        if [ "$2" = login ]; then touch "$HOME/started"; sleep 1; touch "$HOME/in"; exec sleep 60; fi
+        if [ "$4" = login ]; then touch "$HOME/started"; sleep 1; touch "$HOME/in"; exec sleep 60; fi
         [ -e "$HOME/in" ] && { echo '{"loggedIn": true, "subscriptionType": "pro"}'; exit; }
         [ -e "$HOME/started" ] && echo 'busy' || echo '{"loggedIn": false}'
         """, to: place)
@@ -102,7 +102,7 @@ final class AssistantProgramTests: XCTestCase {
 
     func testSignInEndsWithAFreeAccount() async throws {
         try write("""
-        if [ "$2" = login ]; then touch "$HOME/in"; exec sleep 60; fi
+        if [ "$4" = login ]; then touch "$HOME/in"; exec sleep 60; fi
         [ -e "$HOME/in" ] && echo '{"loggedIn": true, "subscriptionType": "free"}' || echo '{"loggedIn": false}'
         """, to: place)
         let start = Date()
@@ -122,7 +122,7 @@ final class AssistantProgramTests: XCTestCase {
     }
 
     func testReportsASignInThatFailed() async throws {
-        try write("[ \"$2\" = login ] && { echo 'Login was denied'; exit 1; }; echo '{\"loggedIn\": false}'", to: place)
+        try write("[ \"$4\" = login ] && { echo 'Login was denied'; exit 1; }; echo '{\"loggedIn\": false}'", to: place)
         await assertThrows(.signIn("Login was denied")) { try await self.claude().signIn() }
     }
 

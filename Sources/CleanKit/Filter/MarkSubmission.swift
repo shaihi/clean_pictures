@@ -30,6 +30,9 @@ public struct SubmissionError: Error, CustomStringConvertible, Equatable {
 }
 
 public enum MarkValidator {
+    /// Notes can come back in later prompts. Eight words, which the rules ask for, fit.
+    static let noteLength = 80
+
     /// Turns a submission into marks, or lists everything wrong with it. Nothing is accepted partially.
     public static func marks(
         from submission: MarkSubmission, batch: [Int], items: [Int: Item], existing: [Mark]
@@ -77,6 +80,6 @@ public enum MarkValidator {
     private static func mark(_ entry: MarkSubmission.Entry, _ verdict: Verdict) -> Mark {
         Mark(id: entry.id, verdict: verdict, reason: entry.reason,
              keeper: entry.reason == .similar ? entry.keeper : nil,
-             confidence: entry.confidence, note: entry.note)
+             confidence: entry.confidence, note: entry.note?.oneLine(upTo: noteLength))
     }
 }

@@ -39,7 +39,7 @@ public struct LessonStore: Sendable {
     public static func summary(_ lessons: [Lesson]) -> String {
         guard !lessons.isEmpty else { return "" }
         let lines = lessons.map { lesson in
-            let examples = lesson.examples.isEmpty ? "" : " Kept: " + lesson.examples.joined(separator: "; ")
+            let examples = lesson.examples.isEmpty ? "" : " Kept: " + lesson.examples.map { $0.oneLine(upTo: MarkValidator.noteLength) }.joined(separator: "; ")
             return "- \(lesson.year) \(lesson.reason.rawValue): user kept \(lesson.rescued) of \(lesson.marked) marked.\(examples)"
         }
         return (["What the user changed in reviewed years:"] + lines).joined(separator: "\n")

@@ -53,6 +53,10 @@ public struct FilterProgress {
 
     /// What to print for one line of the stream, or nil when it says nothing new.
     public mutating func line(for event: String) -> String? {
+        news(of: event)?.withoutControlCharacters
+    }
+
+    private mutating func news(of event: String) -> String? {
         guard let event = try? JSONDecoder().decode(Event.self, from: Data(event.utf8)) else { return nil }
         switch event.type {
         case "user": return event.message.flatMap { news(in: $0.content.all) }
@@ -96,7 +100,7 @@ public struct FilterProgress {
     private func ending(_ text: String, failed: Bool) -> String { Self.ending(text, isFinished: isDone && !failed) }
 
     static func ending(_ text: String, isFinished: Bool) -> String {
-        let text = text.isEmpty ? "" : "\n\(text)\n"
+        let text = text.isEmpty ? "" : "\n\(text.withoutControlCharacters)\n"
         if isFinished { return "\(text)\nFinished. In Clean Pictures, press Review." }
         return "\(text)\nStopped before the end. What was marked is saved: press Resume in Clean Pictures to continue."
     }

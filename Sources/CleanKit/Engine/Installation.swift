@@ -21,6 +21,13 @@ public enum Installation {
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)
     }
 
+    /// The folder that a filter session runs in, with the `./clean` command and nothing else, because Claude may
+    /// read whatever is in the folder it runs in.
+    public static func prepareSessionFolder(_ folder: URL, executable: URL) throws {
+        if FileManager.default.fileExists(atPath: folder.path) { try FileManager.default.removeItem(at: folder) }
+        try writeCommand(in: folder, executable: executable)
+    }
+
     public static func shellQuoted(_ text: String) -> String {
         "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }

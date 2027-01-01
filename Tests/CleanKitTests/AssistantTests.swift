@@ -31,6 +31,29 @@ final class AssistantTests: XCTestCase {
         }
     }
 
+    func testLeavesOutSettingsThatSendRequestsElsewhere() {
+        let redirects: [Assistant: [String]] = [
+            .claude: ["ANTHROPIC_BASE_URL", "ANTHROPIC_UNIX_SOCKET", "CLAUDE_CODE_API_BASE_URL", "CLAUDE_CODE_CUSTOM_OAUTH_URL"],
+            .codex: ["CODEX_REFRESH_TOKEN_URL_OVERRIDE", "CODEX_REVOKE_TOKEN_URL_OVERRIDE", "CODEX_AUTHAPI_BASE_URL"],
+            .gemini: ["CLOUD_CODE_URL", "AGY_LLM_GATEWAY_URL", "JETSKI_SERVICE_ENDPOINT_URL", "USER_INFO_OVERRIDE_URL"],
+        ]
+        for (assistant, names) in redirects {
+            XCTAssertTrue(Set(names).isSubset(of: assistant.billingVariables), "\(assistant)")
+            let program = AssistantProgram(assistant, environment: Dictionary(uniqueKeysWithValues: names.map { ($0, "x") })
+                .merging(["HOME": "/x", "HTTPS_PROXY": "proxy"]) { $1 })
+            XCTAssertEqual(program.environment, ["HOME": "/x", "HTTPS_PROXY": "proxy"])
+        }
+    }
+
+    /// The `env` of `~/.claude.json` counts even when only the project's settings are read.
+    func testTheClaudeSessionOverridesTheEnvironmentOfItsConfigFile() throws {
+        let values = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(Assistant.claudeSettings.utf8)) as? [String: [String: String]])
+        let env = try XCTUnwrap(values["env"])
+        XCTAssertEqual(Set(env.keys), Set(Assistant.claude.billingVariables))
+        XCTAssertEqual(env["ANTHROPIC_BASE_URL"], "https://api.anthropic.com")
+        XCTAssertTrue(env.filter { $0.key != "ANTHROPIC_BASE_URL" }.values.allSatisfy(\.isEmpty))
+    }
+
     func testCodexCannotRunCommandsAndReadsOnlyTheBatch() throws {
         let question = Question(folder: URL(fileURLWithPath: "/x"), pictures: ["sheet.jpg", "video-3.jpg"], text: "Judge")
         let arguments = Assistant.codex.arguments(for: question, programFolder: URL(fileURLWithPath: "/apps/my \"codex\""))
