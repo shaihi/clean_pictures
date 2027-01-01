@@ -69,7 +69,8 @@ struct HTTPResponse {
         guard ends.count == 2 else { return nil }
         switch (ends[0], ends[1]) {
         case (let start?, let end) where start < size && (end ?? start) >= start:
-            return start..<min((end ?? size - 1) + 1, size)
+            // Limited before adding, because the header may name the largest number there is.
+            return start..<min(end ?? size - 1, size - 1) + 1
         case (nil, let last?) where last > 0:
             return max(0, size - last)..<size
         default:
