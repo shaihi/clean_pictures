@@ -36,9 +36,13 @@ plist="$app/Contents/Info.plist"
   -c "Add :NSPhotoLibraryUsageDescription string Clean Pictures makes small previews to find photos you may want to delete. It only deletes what you approve." \
   "$plist" >/dev/null
 
+# The hardened runtime keeps other programs from loading their code into the app and using its Photos permission.
+# With it, macOS gives access to Photos only to an app that has the entitlement.
+sign=(codesign --force --options runtime --entitlements Resources/CleanPictures.entitlements)
+
 if [ "$folder" = dist ]; then
   # Not signed with a personal certificate, which would show its owner's name.
-  codesign --force --sign - "$app"
+  "${sign[@]}" --sign - "$app"
   cd dist
   name="Clean-Pictures-$version"
   rm -f "$name".*
@@ -59,6 +63,6 @@ else
   /usr/libexec/PlistBuddy -c "Add :CleanProjectDirectory string $PWD" "$plist" >/dev/null
   # Signed the same way every time, so that macOS remembers the Photos permission.
   identity=$(security find-identity -v -p codesigning | awk '/Apple Development/ {print $2; exit}')
-  codesign --force --sign "${identity:--}" "$app"
+  "${sign[@]}" --sign "${identity:--}" "$app"
   echo "Built $app"
 fi
