@@ -2,6 +2,17 @@
 
 Versions follow [semantic versioning](https://semver.org).
 
+## 1.3.1 - 2027-01-02
+
+Security fixes. None of them is known to have been used against anyone.
+
+- A filter session with Claude no longer starts when a setting on your Mac would send your photos and sign-in to another address. Such settings are also ignored for GPT and Gemini.
+- Claude runs in a folder that holds only its command, so it cannot read other files of the app.
+- Other programs on your Mac can no longer load their code into the app. macOS may ask for access to Photos again after this update.
+- The app's data folder is closed to other users of the Mac.
+- A malformed request can no longer crash the app, and two choices for one item in one request are refused.
+- Notes and album names are shortened and cleaned before a model sees them, and text of a model cannot control Terminal.
+
 ## 1.3.0 - 2026-12-30
 
 - **Settings** (Command-comma, or the gear in the toolbar) decides whether favorites, edited items and items in your albums may be suggested for deletion. As before, only those in albums may, until you change it. An item that becomes a favorite or is edited after you approved it is still not deleted. For an edited item, any later change counts, because Photos does not tell what changed. Scanning again makes a new preview of an item that was edited since, and asks for a new choice about it. A finished year or month whose previews are removed stays finished; scan it again to include it.
