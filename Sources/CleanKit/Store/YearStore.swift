@@ -54,6 +54,7 @@ public struct YearStore: Sendable {
     }
 
     public func prepare() throws {
+        try makeRoot()
         for directory in [previews, frames, sheets, media] {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         }
@@ -142,7 +143,7 @@ public struct YearStore: Sendable {
 
     /// Taken by a filter for as long as it holds on to the result. Nil when another one has it.
     public func filterLock() throws -> FileHandle? {
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try makeRoot()
         let descriptor = open(file(".filter-\(period).lock").path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
         guard descriptor >= 0 else { throw CocoaError(.fileWriteUnknown) }
         let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
@@ -159,10 +160,13 @@ public struct YearStore: Sendable {
     public func save(pendingBatch: [Int]) throws { try write(pendingBatch, pendingName) }
     public func clearPendingBatch() { try? FileManager.default.removeItem(at: file(pendingName)) }
 
-    public func decisions() throws -> [Decision] { try load("decisions.json") ?? [] }
+    public func decisions() throws -> [Decision] { Self.onePerItem(try load("decisions.json") ?? []) }
     public func save(decisions: [Decision]) throws { try write(decisions, "decisions.json") }
 
-    public func approval() throws -> Approval? { try load("approved.json") }
+    public func approval() throws -> Approval? {
+        let saved: Approval? = try load("approved.json")
+        return saved.map { Approval(approvedAt: $0.approvedAt, decisions: Self.onePerItem($0.decisions)) }
+    }
     public func save(approval: Approval) throws { try write(approval, "approved.json") }
 
     /// Called whenever a choice changes, so only an approval of the current choices can be used.
@@ -197,7 +201,19 @@ public struct YearStore: Sendable {
 
     // MARK: - Private
 
+    /// An earlier version could save two choices for one item. The later one counts.
+    private static func onePerItem(_ decisions: [Decision]) -> [Decision] {
+        var seen: Set<Int> = []
+        return decisions.reversed().filter { seen.insert($0.id).inserted }.reversed()
+    }
+
     private func file(_ name: String) -> URL { root.appendingPathComponent(name) }
+
+    /// The data folder first, so that it is closed to others too when this is what makes it.
+    private func makeRoot() throws {
+        try DataFolder.create(root.deletingLastPathComponent())
+        try DataFolder.create(root)
+    }
 
     private func load<T: Decodable>(_ name: String) throws -> T? {
         let url = file(name)
@@ -206,7 +222,7 @@ public struct YearStore: Sendable {
     }
 
     private func locked<T>(_ work: () throws -> T) throws -> T {
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try makeRoot()
         let descriptor = open(file(".lock").path, O_CREAT | O_RDWR, 0o600)
         guard descriptor >= 0 else { throw CocoaError(.fileWriteUnknown) }
         // Closing also releases the lock.
@@ -216,7 +232,7 @@ public struct YearStore: Sendable {
     }
 
     private func write<T: Encodable>(_ value: T, _ name: String) throws {
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try makeRoot()
         try JSON.encoder.encode(value).write(to: file(name), options: .atomic)
     }
 }
