@@ -70,7 +70,7 @@ public struct BatchFilter: Sendable {
             do {
                 let answer = try await ask(Question(folder: folder, pictures: question.pictures, text: question.text + correction))
                 guard let json = Self.json(in: answer) else {
-                    guard attempt < Self.attempts else { throw FilterError.noMarks(Self.excerpt(of: answer)) }
+                    guard attempt < Self.attempts else { throw FilterError.noMarks(answer.oneLine(upTo: 300)) }
                     correction = Self.correction(answer, problem: "There is no JSON in it.")
                     continue
                 }
@@ -92,12 +92,6 @@ public struct BatchFilter: Sendable {
     private static func json(in answer: String) -> Data? {
         guard let start = answer.firstIndex(of: "{"), let end = answer.lastIndex(of: "}"), start < end else { return nil }
         return Data(answer[start...end].utf8)
-    }
-
-    /// On one line, short enough for Terminal and without characters that could control it.
-    private static func excerpt(of answer: String) -> String {
-        let line = answer.components(separatedBy: .whitespacesAndNewlines.union(.controlCharacters)).filter { !$0.isEmpty }.joined(separator: " ")
-        return line.count > 300 ? line.prefix(300) + "…" : line
     }
 
     /// Saves the marks, or tells what is wrong with them.

@@ -135,6 +135,37 @@ final class ServerTests: XCTestCase {
         XCTAssertNil(HTTPResponse.bytes(of: "bytes=5-2", size: 7))
     }
 
+    func testServesARangeThatEndsAtTheLargestNumber() async throws {
+        let part = try await request("/preview?period=2019&id=1", token: address.token,
+                                     headers: ["Range": "bytes=0-\(Int.max)"])
+        XCTAssertEqual(part.0, 206)
+        XCTAssertEqual(String(decoding: part.1, as: UTF8.self), "picture")
+        XCTAssertEqual(HTTPResponse.bytes(of: "bytes=3-\(Int.max)", size: 7), 3..<7)
+        XCTAssertEqual(HTTPResponse.bytes(of: "bytes=-\(Int.max)", size: 7), 0..<7)
+        XCTAssertNil(HTTPResponse.bytes(of: "bytes=\(Int.max)-\(Int.max)", size: 7))
+    }
+
+    func testRefusesTwoChoicesForOneItem() async throws {
+        let choice = #"{"id":2,"delete":true,"withoutKeeper":false}"#
+        let body = #"{"period":"2019","decisions":["# + choice + "," + choice + "]}"
+        let status = try await request("/api/decide", token: address.token, body: body).0
+        XCTAssertEqual(status, 400)
+        XCTAssertEqual(try engine.store(Period(year: 2019)).decisions(), [])
+    }
+
+    func testReadsSavedFilesThatChooseOneItemTwice() async throws {
+        let store = engine.store(Period(year: 2019))
+        let twice = [Decision(id: 2, delete: false), Decision(id: 2, delete: true)]
+        try store.save(decisions: twice)
+        let review = try await request("/api/review?period=2019", token: address.token)
+        XCTAssertEqual(review.0, 200)
+        XCTAssertEqual(try store.decisions(), [Decision(id: 2, delete: true)], "the later choice counts")
+        let approved = try await request("/api/approve", token: address.token, body: #"{"period":"2019","delete":[2]}"#)
+        XCTAssertEqual(String(decoding: approved.1, as: UTF8.self), #"{"approved":1,"total":1}"#)
+        try store.save(approval: Approval(approvedAt: Date(), decisions: twice))
+        XCTAssertEqual(try store.approval()?.decisions, [Decision(id: 2, delete: true)])
+    }
+
     func testChecksPrivatePhotosBeforeAnythingIsSent() async throws {
         let store = engine.store(Period(year: 2018))
         try store.prepare()

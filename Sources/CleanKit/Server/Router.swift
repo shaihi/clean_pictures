@@ -70,6 +70,9 @@ actor Router {
             return try await media(request)
         case ("POST", "/api/decide"):
             let body = try JSON.decoder.decode(DecideBody.self, from: request.body)
+            guard Set(body.decisions.map(\.id)).count == body.decisions.count else {
+                return .error(400, "The request was not understood.")
+            }
             try review(body.period).decide(body.decisions)
             return try .json(["ok": true])
         case ("POST", "/api/undecide"):

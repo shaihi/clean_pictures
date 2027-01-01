@@ -18,7 +18,8 @@ public struct ServerAddress: Codable, Sendable {
 
     /// Readable by this user only, because the token allows deleting the approved list.
     func save(to dataDirectory: URL) throws {
-        try FileManager.default.createDirectory(at: dataDirectory, withIntermediateDirectories: true)
+        // Before writing, so that a folder that was empty is not taken for one of the app.
+        try DataFolder.protect(dataDirectory)
         let url = Self.file(in: dataDirectory)
         try? FileManager.default.removeItem(at: url)
         guard FileManager.default.createFile(atPath: url.path, contents: try JSON.encoder.encode(self),

@@ -141,6 +141,6 @@ public struct AssistantProgram: Sendable {
     static func reason(_ result: Subprocess.Result) -> String {
         if result.timedOut { return "It took too long." }
         let lines = (result.output + "\n" + result.errors).split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
-        return lines.last { !$0.isEmpty } ?? "Please try again."
+        return lines.last { !$0.isEmpty }?.oneLine(upTo: 300) ?? "Please try again."
     }
 }

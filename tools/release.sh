@@ -84,6 +84,10 @@ gh release download "$tag" --dir "$files"
 ditto -x -k "$files/Clean-Pictures-$version.zip" "$files/app"
 app="$files/app/Clean Pictures.app"
 codesign --verify --strict "$app"
+# Not with grep -q, which stops reading early and so can fail the pipe.
+codesign -dv "$app" 2>&1 | grep 'flags=.*runtime' >/dev/null || fail "the published app has no hardened runtime"
+codesign -d --entitlements - "$app" 2>/dev/null | grep com.apple.security.personal-information.photos-library >/dev/null \
+  || fail "the published app may not ask for Photos"
 [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = "$version" ] || fail "the published app has another version"
 [ "$(gh release view --json tagName --jq .tagName)" = "$tag" ] || fail "$tag is not the latest release"
 

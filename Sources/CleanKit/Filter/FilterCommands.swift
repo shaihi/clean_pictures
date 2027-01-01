@@ -179,7 +179,7 @@ public struct FilterCommands: Sendable {
             item.isUtility == true ? "utility image" : nil,
             item.sharpness.map { String(format: "sharpness %.2f", $0) },
             item.aesthetic.map { String(format: "quality %.2f", $0) },
-            item.albums.isEmpty ? nil : "albums: " + item.albums.joined(separator: ", "),
+            item.albums.isEmpty ? nil : "albums: " + item.albums.map { $0.oneLine(upTo: 60) }.joined(separator: ", "),
         ]
         return "\(item.id): " + facts.compactMap { $0 }.joined(separator: " | ")
     }
